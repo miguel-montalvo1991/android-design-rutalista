@@ -32,6 +32,11 @@ android {
             "ORS_API_KEY",
             "\"${localProps.getProperty("ORS_API_KEY","").trim()}\""
         )
+        buildConfigField(
+            "String",
+            "GEMINI_API_KEY",
+            "\"${localProps.getProperty("GEMINI_API_KEY", "").trim()}\""
+        )
     }
 
     buildTypes {

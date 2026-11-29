@@ -11,5 +11,8 @@ package com.rutalista.app.data.model
 data class Direccion(
     val texto: String,
     val lat: Double,
-    val lon: Double
+    val lon: Double,
+    val nombre: String? = null,
+    val telefono: String? = null,
+    val notas: String? = null
 )
