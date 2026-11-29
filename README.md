@@ -64,14 +64,14 @@ Los domiciliarios independientes organizan sus entregas manualmente (mensajes, n
 
 ## 4. API que consumirá la app
 
-Se consume **OpenRouteService** (`https://api.openrouteservice.org`).
+Se consume **OpenRouteService** a través del servidor de HeiGIT (`https://api.heigit.org`).
 
 | Servicio | Método y ruta | Para qué se usa |
 |---|---|---|
-| Geocodificación | `GET /geocode/search` | Convertir un texto en una dirección con coordenadas |
-| Geocodificación inversa | `GET /geocode/reverse` | Convertir un punto del mapa o del GPS en una dirección |
-| Direcciones | `POST /v2/directions/driving-car/json` | Calcular la ruta, distancia, duración e instrucciones |
-| Optimización | `POST /optimization` | Calcular el mejor orden de las paradas |
+| Geocodificación | `GET /pelias/v1/search` | Convertir un texto en una dirección con coordenadas |
+| Geocodificación inversa | `GET /pelias/v1/reverse` | Convertir un punto del mapa o del GPS en una dirección |
+| Direcciones | `POST /openrouteservice/v2/directions/driving-car/json` | Calcular la ruta, distancia, duración e instrucciones |
+| Optimización | `POST /vroom/v0/optimization` | Calcular el mejor orden de las paradas |
 
 La autenticación se hace con una **clave de API** que se guarda en `local.properties` y **nunca** se sube al repositorio.
 
