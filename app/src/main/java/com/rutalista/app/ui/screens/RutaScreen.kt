@@ -9,6 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.core.content.ContextCompat
 import com.rutalista.app.core.NavegacionHelper
 import com.rutalista.app.core.PolylineDecoder
@@ -57,12 +60,21 @@ fun RutaScreen(
     var indexReemplazarDestino by remember { mutableStateOf<Int?>(null) }
 
     var mostrarMapaDialog by remember { mutableStateOf(false) }
+    var mostrarImportacion by remember { mutableStateOf(false) }
 
     val origen by viewModel.origen.collectAsState()
     val busqueda by viewModel.busqueda.collectAsState()
     val pedidos by viewModel.pedidos.collectAsState()
     val ruta by viewModel.ruta.collectAsState()
     val ubicacionGpsState by viewModel.ubicacionGps.collectAsState()
+    val importacion by viewModel.importacion.collectAsState()
+
+    val galeriaLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) viewModel.analizarImagen(context, uri)
+    }
+    val camaraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) viewModel.analizarImagen(bitmap)
+    }
 
     // Manejador de permisos de ubicación GPS
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -131,6 +143,18 @@ fun RutaScreen(
             // 1. Header de la aplicación
             item {
                 HeaderRutaLista()
+            }
+
+            item {
+                OutlinedButton(
+                    onClick = { mostrarImportacion = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.DocumentScanner, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Importar pedidos desde una foto")
+                }
             }
 
             // 2. Buscador Manual e Interactivo de Direcciones
@@ -259,7 +283,12 @@ fun RutaScreen(
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text(
-                                text = direccion.texto,
+                                text = buildString {
+                                    if (!direccion.nombre.isNullOrBlank()) append("${direccion.nombre} · ")
+                                    append(direccion.texto)
+                                    if (!direccion.telefono.isNullOrBlank()) append("\nTel: ${direccion.telefono}")
+                                    if (!direccion.notas.isNullOrBlank()) append("\nNotas: ${direccion.notas}")
+                                },
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                             )
 
@@ -461,7 +490,12 @@ fun RutaScreen(
 
                             // Al tocar la dirección, se abre el mapa para ver/editar esta parada
                             Text(
-                                text = direccion.texto,
+                                text = buildString {
+                                    if (!direccion.nombre.isNullOrBlank()) append("${direccion.nombre} · ")
+                                    append(direccion.texto)
+                                    if (!direccion.telefono.isNullOrBlank()) append("\nTel: ${direccion.telefono}")
+                                    if (!direccion.notas.isNullOrBlank()) append("\nNotas: ${direccion.notas}")
+                                },
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontWeight = FontWeight.Medium,
                                     color = PrimaryNavy
@@ -693,6 +727,87 @@ fun RutaScreen(
             }
         )
     }
+
+    if (mostrarImportacion) {
+        ImportarPedidosDialog(
+            state = importacion,
+            onCamara = { camaraLauncher.launch(null) },
+            onGaleria = { galeriaLauncher.launch("image/*") },
+            onActualizar = viewModel::actualizarPedidoImportado,
+            onQuitar = viewModel::quitarPedidoImportado,
+            onConfirmar = viewModel::confirmarPedidosImportados,
+            onCerrar = {
+                mostrarImportacion = false
+                viewModel.cerrarImportacion()
+            }
+        )
+    }
+}
+
+@Composable
+private fun ImportarPedidosDialog(
+    state: ImportacionUiState,
+    onCamara: () -> Unit,
+    onGaleria: () -> Unit,
+    onActualizar: (Int, com.rutalista.app.data.model.PedidoExtraido) -> Unit,
+    onQuitar: (Int) -> Unit,
+    onConfirmar: () -> Unit,
+    onCerrar: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Importar pedidos") },
+        text = {
+            when (state) {
+                ImportacionUiState.Inicial -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Toma una foto de la nota o selecciónala de la galería.")
+                    OutlinedButton(onClick = onCamara, modifier = Modifier.fillMaxWidth()) { Text("Tomar foto") }
+                    OutlinedButton(onClick = onGaleria, modifier = Modifier.fillMaxWidth()) { Text("Elegir de galería") }
+                }
+                ImportacionUiState.Analizando -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp)); Text("Analizando la nota con Gemini…")
+                }
+                ImportacionUiState.Geocodificando -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp)); Text("Buscando las direcciones…")
+                }
+                is ImportacionUiState.Error -> Text(state.mensaje, color = MaterialTheme.colorScheme.error)
+                is ImportacionUiState.Confirmada -> Text("Se agregaron ${state.cantidad} destinos a la ruta.")
+                is ImportacionUiState.Revision -> Column(
+                    modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Revisa los datos reconocidos. Puedes corregirlos antes de agregarlos a la ruta.")
+                    state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    state.pedidos.forEachIndexed { index, pedido ->
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(pedido.nombre, { onActualizar(index, pedido.copy(nombre = it)) }, label = { Text("Nombre") }, singleLine = true)
+                                OutlinedTextField(pedido.direccion, { onActualizar(index, pedido.copy(direccion = it)) }, label = { Text("Dirección") })
+                                OutlinedTextField(pedido.telefono, { onActualizar(index, pedido.copy(telefono = it)) }, label = { Text("Teléfono") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true)
+                                OutlinedTextField(pedido.notas, { onActualizar(index, pedido.copy(notas = it)) }, label = { Text("Notas") })
+                                TextButton(onClick = { onQuitar(index) }) { Text("Quitar pedido") }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            when (state) {
+                is ImportacionUiState.Revision -> Button(onClick = onConfirmar) { Text("Confirmar destinos") }
+                is ImportacionUiState.Confirmada -> Button(onClick = onCerrar) { Text("Listo") }
+                else -> TextButton(onClick = onCerrar) { Text("Cerrar") }
+            }
+        },
+        dismissButton = {
+            when (state) {
+                is ImportacionUiState.Revision, is ImportacionUiState.Error -> TextButton(onClick = onGaleria) { Text("Elegir otra foto") }
+                else -> Unit
+            }
+        }
+    )
 }
 
 //  convierte metros a texto legible, por ejemplo "12,3 km".

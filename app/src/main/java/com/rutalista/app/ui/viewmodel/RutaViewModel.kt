@@ -3,20 +3,92 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rutalista.app.data.model.Direccion
+import com.rutalista.app.data.model.PedidoExtraido
 import com.rutalista.app.data.model.OptimizacionResponse
 import com.rutalista.app.data.repository.RutaRepository
+import com.rutalista.app.data.remote.GeminiApi
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import android.graphics.Bitmap
+import android.net.Uri
 import com.rutalista.app.core.PolylineDecoder
 
 
 class RutaViewModel(
-    private val repository: RutaRepository = RutaRepository()
+    private val repository: RutaRepository = RutaRepository(),
+    private val geminiApi: GeminiApi = GeminiApi()
 ) : ViewModel() {
+
+    private val _importacion = MutableStateFlow<ImportacionUiState>(ImportacionUiState.Inicial)
+    val importacion: StateFlow<ImportacionUiState> = _importacion.asStateFlow()
+
+    fun analizarImagen(context: Context, uri: Uri) = viewModelScope.launch {
+        _importacion.value = ImportacionUiState.Analizando
+        try {
+            val pedidos = withContext(Dispatchers.IO) { geminiApi.extraerPedidos(context, uri) }
+            _importacion.value = ImportacionUiState.Revision(pedidos)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _importacion.value = ImportacionUiState.Error(e.message ?: "No se pudo analizar la imagen.")
+        }
+    }
+
+    fun analizarImagen(bitmap: Bitmap) = viewModelScope.launch {
+        _importacion.value = ImportacionUiState.Analizando
+        try {
+            val pedidos = withContext(Dispatchers.IO) { geminiApi.extraerPedidos(bitmap) }
+            _importacion.value = ImportacionUiState.Revision(pedidos)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _importacion.value = ImportacionUiState.Error(e.message ?: "No se pudo analizar la imagen.")
+        }
+    }
+
+    fun actualizarPedidoImportado(index: Int, pedido: PedidoExtraido) {
+        val state = _importacion.value as? ImportacionUiState.Revision ?: return
+        if (index !in state.pedidos.indices) return
+        _importacion.value = state.copy(pedidos = state.pedidos.toMutableList().also { it[index] = pedido })
+    }
+
+    fun quitarPedidoImportado(index: Int) {
+        val state = _importacion.value as? ImportacionUiState.Revision ?: return
+        _importacion.value = state.copy(pedidos = state.pedidos.filterIndexed { i, _ -> i != index })
+    }
+
+    fun confirmarPedidosImportados() = viewModelScope.launch {
+        val state = _importacion.value as? ImportacionUiState.Revision ?: return@launch
+        if (state.pedidos.isEmpty()) {
+            _importacion.value = state.copy(error = "Agrega al menos un pedido antes de continuar.")
+            return@launch
+        }
+        _importacion.value = ImportacionUiState.Geocodificando
+        val destinos = mutableListOf<Direccion>()
+        for ((index, pedido) in state.pedidos.withIndex()) {
+            if (pedido.direccion.isBlank()) {
+                _importacion.value = state.copy(error = "Completa la dirección del pedido ${index + 1}.")
+                return@launch
+            }
+            val resultado = withContext(Dispatchers.IO) { repository.buscarDireccion(pedido.direccion) }
+            val direccion = resultado.getOrNull()?.firstOrNull()
+            if (direccion == null) {
+                _importacion.value = state.copy(error = "No se pudo ubicar: ${pedido.direccion}. Revisa la dirección y vuelve a confirmar.")
+                return@launch
+            }
+            destinos += direccion.copy(nombre = pedido.nombre, telefono = pedido.telefono, notas = pedido.notas)
+        }
+        val agregados = destinos.count { agregar(it) }
+        _importacion.value = ImportacionUiState.Confirmada(agregados)
+    }
+
+    fun cerrarImportacion() { _importacion.value = ImportacionUiState.Inicial }
 
     private val _origen = MutableStateFlow<Direccion?>(null)
     val origen: StateFlow<Direccion?> = _origen.asStateFlow()
@@ -111,7 +183,11 @@ class RutaViewModel(
     fun reemplazarDestino(index: Int, nuevaDireccion: Direccion) {
         val listaActual = _pedidos.value.toMutableList()
         if (index in listaActual.indices) {
-            listaActual[index] = nuevaDireccion
+            listaActual[index] = nuevaDireccion.copy(
+                nombre = listaActual[index].nombre,
+                telefono = listaActual[index].telefono,
+                notas = listaActual[index].notas
+            )
             _pedidos.value = listaActual
             reiniciarResultados() // COMMIT 4a: la lista cambió
         }
@@ -315,6 +391,15 @@ class RutaViewModel(
         val c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
         return r * c
     }
+}
+
+sealed interface ImportacionUiState {
+    data object Inicial : ImportacionUiState
+    data object Analizando : ImportacionUiState
+    data object Geocodificando : ImportacionUiState
+    data class Revision(val pedidos: List<PedidoExtraido>, val error: String? = null) : ImportacionUiState
+    data class Error(val mensaje: String) : ImportacionUiState
+    data class Confirmada(val cantidad: Int) : ImportacionUiState
 }
 
 // ESTADOS DE OPTIMIZACIÓN Y UBICACIÓN
