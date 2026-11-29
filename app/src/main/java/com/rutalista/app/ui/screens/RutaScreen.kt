@@ -488,7 +488,7 @@ fun RutaScreen(
 
                             Spacer(modifier = Modifier.width(12.dp))
 
-                            // Al tocar la dirección, se abre el mapa para ver/editar esta parada
+                            // Texto de la dirección del destino
                             Text(
                                 text = buildString {
                                     if (!direccion.nombre.isNullOrBlank()) append("${direccion.nombre} · ")
@@ -500,27 +500,11 @@ fun RutaScreen(
                                     fontWeight = FontWeight.Medium,
                                     color = PrimaryNavy
                                 ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable {
-                                        modoSeleccionOrigen = false
-                                        indexReemplazarDestino = index
-                                        mostrarMapaDialog = true
-                                    }
+                                modifier = Modifier.weight(1f)
                             )
 
-                            Row {
-                                IconButton(onClick = {
-                                    modoSeleccionOrigen = false
-                                    indexReemplazarDestino = index
-                                    mostrarMapaDialog = true
-                                }) {
-                                    Icon(imageVector = Icons.Default.Edit, contentDescription = "Editar en Mapa", tint = PrimaryNavy)
-                                }
-
-                                IconButton(onClick = { viewModel.quitar(direccion) }) {
-                                    Icon(imageVector = Icons.Default.Delete, contentDescription = "Quitar", tint = MaterialTheme.colorScheme.error)
-                                }
+                            IconButton(onClick = { viewModel.quitar(direccion) }) {
+                                Icon(imageVector = Icons.Default.Delete, contentDescription = "Quitar", tint = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
@@ -533,8 +517,9 @@ fun RutaScreen(
 
                 Button(
                     onClick = {
-                        viewModel.optimizarRuta()
-                        onNavigateToReview?.invoke()
+                        viewModel.optimizarRuta { rutaLista ->
+                            if (rutaLista) onNavigateToReview?.invoke()
+                        }
                     },
                     enabled = origen != null && pedidos.isNotEmpty(),
                     modifier = Modifier
