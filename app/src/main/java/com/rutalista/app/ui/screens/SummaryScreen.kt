@@ -30,10 +30,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rutalista.app.data.model.Direccion
+import com.rutalista.app.data.model.GitHubRelease
+import com.rutalista.app.data.model.GitHubCommit
 import com.rutalista.app.ui.theme.AccentYellow
 import com.rutalista.app.ui.theme.PrimaryNavy
 import com.rutalista.app.ui.theme.RutaListaTheme
@@ -66,7 +70,15 @@ fun SummaryScreen(
     nextLabel: String,
     onFinalizar: () -> Unit,
     modifier: Modifier = Modifier,
-    onAtras: (() -> Unit)? = null
+    onAtras: (() -> Unit)? = null,
+    recomendacionGemini: String? = null,
+    geminiCargando: Boolean = false,
+    geminiError: String? = null,
+    onGenerarRecomendacion: () -> Unit = {},
+    githubRelease: GitHubRelease? = null,
+    githubCommit: GitHubCommit? = null,
+    githubCargando: Boolean = false,
+    githubError: String? = null
 ) {
     val rutaCalculada = distanciaMetros != null && duracionSegundos != null
 
@@ -130,6 +142,19 @@ fun SummaryScreen(
             }
 
             item {
+                IntegracionesJornadaCard(
+                    recomendacion = recomendacionGemini,
+                    geminiCargando = geminiCargando,
+                    geminiError = geminiError,
+                    onGenerarRecomendacion = onGenerarRecomendacion,
+                    release = githubRelease,
+                    commit = githubCommit,
+                    githubCargando = githubCargando,
+                    githubError = githubError
+                )
+            }
+
+            item {
                 Text(
                     text = "Recorrido",
                     style = MaterialTheme.typography.titleMedium.copy(
@@ -171,6 +196,84 @@ fun SummaryScreen(
                             destacado = false
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IntegracionesJornadaCard(
+    recomendacion: String?,
+    geminiCargando: Boolean,
+    geminiError: String?,
+    onGenerarRecomendacion: () -> Unit,
+    release: GitHubRelease?,
+    commit: GitHubCommit?,
+    githubCargando: Boolean,
+    githubError: String?
+) {
+    val uriHandler = LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceLight)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Recomendación inteligente", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = PrimaryNavy))
+                Text("Gemini prepara un resumen y consejos usando los datos calculados de tu recorrido.", style = MaterialTheme.typography.bodySmall.copy(color = TextMuted))
+                Button(
+                    onClick = onGenerarRecomendacion,
+                    enabled = !geminiCargando,
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentYellow, contentColor = PrimaryNavy)
+                ) {
+                    if (geminiCargando) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = PrimaryNavy)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (geminiCargando) "Generando…" else "Generar con Gemini", fontWeight = FontWeight.Bold)
+                }
+                if (geminiError != null) {
+                    Text(geminiError, color = Color(0xFFB3261E), style = MaterialTheme.typography.bodySmall)
+                }
+                if (recomendacion != null) {
+                    Text(recomendacion, style = MaterialTheme.typography.bodyMedium.copy(color = PrimaryNavy))
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = PrimaryNavy)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("Novedades del proyecto · GitHub", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = Color.White))
+                when {
+                    githubCargando -> Text("Consultando versiones publicadas…", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
+                    githubError != null -> Text(githubError, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
+                    release != null -> {
+                        Text("${release.name?.takeIf(String::isNotBlank) ?: release.tag} · ${release.tag}", color = AccentYellow, fontWeight = FontWeight.Bold)
+                        Text(release.body?.takeIf(String::isNotBlank) ?: "Versión publicada del proyecto RutaLista.", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                        OutlinedButton(onClick = { uriHandler.openUri(release.url) }) {
+                            Text("Ver cambios publicados", color = Color.White)
+                        }
+                    }
+                    commit != null -> {
+                        Text("Último cambio", color = AccentYellow, fontWeight = FontWeight.Bold)
+                        Text(commit.commit.message.substringBefore('\n'), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        OutlinedButton(onClick = { uriHandler.openUri(commit.url) }) {
+                            Text("Ver cambio en GitHub", color = Color.White)
+                        }
+                    }
+                    else -> Text("Aún no hay publicaciones ni cambios disponibles en el repositorio.", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

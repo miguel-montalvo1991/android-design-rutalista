@@ -1,6 +1,7 @@
 package com.rutalista.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rutalista.app.data.model.Direccion
+import com.rutalista.app.ui.components.MapaSeleccionDialog
 import com.rutalista.app.ui.theme.AccentYellow
 import com.rutalista.app.ui.theme.PrimaryNavy
 import com.rutalista.app.ui.theme.SoftBlueBg
@@ -72,297 +74,18 @@ fun ReviewScreen(
     modifier: Modifier = Modifier,
     onMoverArriba: (Int) -> Unit = {},
     onMoverAbajo: (Int) -> Unit = {},
+    onReemplazarDestino: ((Int, Direccion) -> Unit)? = null,
+    onGeocodificarRequest: ((Double, Double, (Direccion) -> Unit) -> Unit)? = null,
     onContinuar: () -> Unit,
     onVolverInicio: (() -> Unit)? = null,
     nextLabel: String = "Ver Resumen de Jornada"
 ) {
     var pedidoAQuitar by remember { mutableStateOf<Direccion?>(null) }
+    var indexSeleccionadoMapa by remember { mutableStateOf<Int?>(null) }
 
     Scaffold(
         modifier = modifier,
         containerColor = SoftBlueBg,
         bottomBar = {
             ReviewBottomBar(
-                nextLabel = nextLabel,
-                continuarHabilitado = pedidos.isNotEmpty(),
-                onContinuar = onContinuar,
-                onVolverInicio = onVolverInicio
-            )
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item { ReviewHeader(total = pedidos.size) }
-
-            if (pedidos.isEmpty()) {
-                item { ReviewEmptyState() }
-            } else {
-                itemsIndexed(pedidos) { index, direccion ->
-                    PedidoCard(
-                        index = index,
-                        totalItems = pedidos.size,
-                        direccion = direccion,
-                        onMoverArriba = { onMoverArriba(index) },
-                        onMoverAbajo = { onMoverAbajo(index) },
-                        onQuitar = { pedidoAQuitar = direccion }
-                    )
-                }
-            }
-        }
-    }
-
-    pedidoAQuitar?.let { direccion ->
-        AlertDialog(
-            onDismissRequest = { pedidoAQuitar = null },
-            title = { Text("Â¿Quitar este destino?") },
-            text = { Text(direccion.texto) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onQuitar(direccion)
-                    pedidoAQuitar = null
-                }) {
-                    Text("Quitar", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pedidoAQuitar = null }) {
-                    Text("Cancelar")
-                }
-            }
-        )
-    }
-}
-
-@Composable
-private fun ReviewHeader(total: Int) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = PrimaryNavy),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Default.Place,
-                contentDescription = null,
-                tint = AccentYellow,
-                modifier = Modifier.size(32.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = "RevisiÃ³n de Paradas",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-                Text(
-                    text = "Reordena las paradas manualmente con las flechas o elimina destinos.",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = Color.White.copy(alpha = 0.8f)
-                    )
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PedidoCard(
-    index: Int,
-    totalItems: Int,
-    direccion: Direccion,
-    onMoverArriba: () -> Unit,
-    onMoverAbajo: () -> Unit,
-    onQuitar: () -> Unit
-) {
-    val numero = index + 1
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceLight),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(PrimaryNavy),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "$numero",
-                    color = AccentYellow,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = direccion.texto,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            // Controles para subir o bajar el orden manualmente
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                IconButton(
-                    onClick = onMoverArriba,
-                    enabled = index > 0,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowUp,
-                        contentDescription = "Subir",
-                        tint = if (index > 0) PrimaryNavy else Color.LightGray
-                    )
-                }
-
-                IconButton(
-                    onClick = onMoverAbajo,
-                    enabled = index < totalItems - 1,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Bajar",
-                        tint = if (index < totalItems - 1) PrimaryNavy else Color.LightGray
-                    )
-                }
-            }
-
-            IconButton(onClick = onQuitar, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Quitar destino $numero",
-                    tint = MaterialTheme.colorScheme.error
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReviewEmptyState() {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceLight)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(PrimaryNavy.copy(alpha = 0.08f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Place,
-                    contentDescription = null,
-                    tint = PrimaryNavy,
-                    modifier = Modifier.size(32.dp)
-                )
-            }
-            Text(
-                text = "AÃºn no hay destinos",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    color = PrimaryNavy
-                )
-            )
-            Text(
-                text = "Vuelve al inicio y agrega direcciones con la bÃºsqueda, el mapa o el GPS.",
-                style = MaterialTheme.typography.bodyMedium.copy(color = TextMuted),
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-private fun ReviewBottomBar(
-    nextLabel: String,
-    continuarHabilitado: Boolean,
-    onContinuar: () -> Unit,
-    onVolverInicio: (() -> Unit)? = null
-) {
-    Surface(shadowElevation = 8.dp, color = SurfaceLight) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (onVolverInicio != null) {
-                OutlinedButton(
-                    onClick = onVolverInicio,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.height(50.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Home,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Inicio", fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            Button(
-                onClick = onContinuar,
-                enabled = continuarHabilitado,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(50.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = PrimaryNavy,
-                    contentColor = Color.White
-                )
-            ) {
-                Text(nextLabel, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-    }
-}
+                nextLabmzó­¢G§²ÚîÆ­yÕÉÑ¥…±ÉÉ…¹•µ•¹Ð€ôÉÉ…¹•µ•¹Ð¹ÍÁ…•‘	ä à¹‘À¤¤ì4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€=ÕÑ±¥¹•‘Q•áÑ¥•±¡Á•‘¥‘¼¹¹½µ‰É”°ì½¹ÑÕ…±¥é…È¡¥¹‘•à°Á•‘¥‘¼¹½Áä¡¹½µ‰É”€ô¥Ð¤¤ô°±…‰•°€ôìQ•áÐ ‰9½µ‰É”ˆ¤ô°Í¥¹±•1¥¹”€ôÑÉÕ”¤4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€=ÕÑ±¥¹•‘Q•áÑ¥•±¡Á•‘¥‘¼¹‘¥É•¥½¸°ì½¹ÑÕ…±¥é…È¡¥¹‘•à°Á•‘¥‘¼¹½Áä¡‘¥É•¥½¸€ô¥Ð¤¤ô°±…‰•°€ôìQ•áÐ ‰¥É•§Í¸ˆ¤ô¤4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€=ÕÑ±¥¹•‘Q•áÑ¥•±¡Á•‘¥‘¼¹Ñ•±•™½¹¼°ì½¹ÑÕ…±¥é…È¡¥¹‘•à°Á•‘¥‘¼¹½Áä¡Ñ•±•™½¹¼€ô¥Ð¤¤ô°±…‰•°€ôìQ•áÐ ‰Q•³¥™½¹¼ˆ¤ô°­•å‰½…É‘=ÁÑ¥½¹Ì€ô-•å‰½…É‘=ÁÑ¥½¹Ì¡­•å‰½…É‘QåÁ”€ô-•å‰½…É‘QåÁ”¹A¡½¹”¤°Í¥¹±•1¥¹”€ôÑÉÕ”¤4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€=ÕÑ±¥¹•‘Q•áÑ¥•±¡Á•‘¥‘¼¹¹½Ñ…Ì°ì½¹ÑÕ…±¥é…È¡¥¹‘•à°Á•‘¥‘¼¹½Áä¡¹½Ñ…Ì€ô¥Ð¤¤ô°±…‰•°€ôìQ•áÐ ‰9½Ñ…Ìˆ¤ô¤4(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€Q•áÑ	ÕÑÑ½¸¡½¹±¥¬€ôì½¹EÕ¥Ñ…È¡¥¹‘•à¤ô¤ìQ•áÐ ‰EÕ¥Ñ…ÈÁ•‘¥‘¼ˆ¤ô4(€€€€€€€€€€€€€€€€€€€€€€€€€€€ô4(€€€€€€€€€€€€€€€€€€€€€€€ô4(€€€€€€€€€€€€€€€€€€€ô4(€€€€€€€€€€€€€€€ô4(€€€€€€€€€€€ô4(€€€€€€€ô°4(€€€€€€€½¹™¥Éµ	ÕÑÑ½¸€ôì4(€€€€€€€€€€€Ý¡•¸€¡ÍÑ…Ñ”¤ì4(€€€€€€€€€€€€€€€¥Ì%µÁ½ÉÑ…¥½¹U¥MÑ…Ñ”¹I•Ù¥Í¥½¸€´ø	ÕÑÑ½¸¡½¹±¥¬€ô½¹½¹™¥Éµ…È¤ìQ•áÐ ‰½¹™¥Éµ…È‘•ÍÑ¥¹½Ìˆ¤ô4(€€€€€€€€€€€€€€€¥Ì%µÁ½ÉÑ…¥½¹U¥MÑ…Ñ”¹½¹™¥Éµ…‘„€´ø	ÕÑÑ½¸¡½¹±¥¬€ô½¹•ÉÉ…È¤ìQ•áÐ ‰1¥ÍÑ¼ˆ¤ô4(€€€€€€€€€€€€€€€•±Í”€´øQ•áÑ	ÕÑÑ½¸¡½¹±¥¬€ô½¹•ÉÉ…È¤ìQ•áÐ ‰•ÉÉ…Èˆ¤ô4(€€€€€€€€€€€ô4(€€€€€€€ô°4(€€€€€€€‘¥Íµ¥ÍÍ	ÕÑÑ½¸€ôì4(€€€€€€€€€€€Ý¡•¸€¡ÍÑ…Ñ”¤ì4(€€€€€€€€€€€€€€€¥Ì%µÁ½ÉÑ…¥½¹U¥MÑ…Ñ”¹I•Ù¥Í¥½¸°¥Ì%µÁ½ÉÑ…¥½¹U¥MÑ…Ñ”¹ÉÉ½È€´øQ•áÑ	ÕÑÑ½¸¡½¹±¥¬€ô½¹…±•É¥„¤ìQ•áÐ ‰±•¥È½ÑÉ„™½Ñ¼ˆ¤ô4(€€€€€€€€€€€€€€€•±Í”€´øU¹¥Ð4(€€€€€€€€€€€ô4(€€€€€€€ô4(€€€€¤4)ô4(4(¼¼€½¹Ù¥•ÉÑ”µ•ÑÉ½Ì„Ñ•áÑ¼±•¥‰±”°Á½È•©•µÁ±¼€ˆÄÈ°Ì­´ˆ¸4)ÁÉ¥Ù…Ñ”™Õ¸™½Éµ…Ñ•…É¥ÍÑ…¹¥„¡µ•ÑÉ½Ìè½Õ‰±”¤èMÑÉ¥¹œ€ô4(€€€MÑÉ¥¹œ¹™½Éµ…Ð¡1½…±”¹™½É1…¹Õ…•Q…œ ‰•Ìµ<ˆ¤°€ˆ”¸Å˜­´ˆ°µ•ÑÉ½Ì€¼€ÄÀÀÀ¸À¤4(4(¼¼½¹Ù¥•ÉÑ”Í•Õ¹‘½Ì„µ¥¹ÕÑ½Ì•¹Ñ•É½Ì°¼„¡½É…Ìäµ¥¹ÕÑ½ÌÍ¤Á…Í„‘”€ØÀ¸4)ÁÉ¥Ù…Ñ”™Õ¸™½Éµ…Ñ•…ÉÕÉ…¥½¸¡Í•Õ¹‘½Ìè½Õ‰±”¤èMÑÉ¥¹œì4(€€€Ù…°µ¥¹ÕÑ½Ì€ô€¡Í•Õ¹‘½Ì€¼€ØÀ¸À¤¹É½Õ¹‘Q½%¹Ð ¤4(€€€É•ÑÕÉ¸¥˜€¡µ¥¹ÕÑ½Ì€ð€ØÀ¤€ˆ‘µ¥¹ÕÑ½Ìµ¥¸ˆ•±Í”€ˆ‘íµ¥¹ÕÑ½Ì€¼€ØÁô €‘íµ¥¹ÕÑ½Ì€”€ØÁôµ¥¸ˆ4)ô4(

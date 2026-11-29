@@ -7,6 +7,8 @@ import com.rutalista.app.data.model.PedidoExtraido
 import com.rutalista.app.data.model.OptimizacionResponse
 import com.rutalista.app.data.repository.RutaRepository
 import com.rutalista.app.data.remote.GeminiApi
+import com.rutalista.app.data.repository.IntegracionesRepository
+import com.rutalista.app.data.model.GitHubNovedades
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +24,8 @@ import com.rutalista.app.core.PolylineDecoder
 
 class RutaViewModel(
     private val repository: RutaRepository = RutaRepository(),
-    private val geminiApi: GeminiApi = GeminiApi()
+    private val geminiApi: GeminiApi = GeminiApi(),
+    private val integracionesRepository: IntegracionesRepository = IntegracionesRepository()
 ) : ViewModel() {
 
     private val _importacion = MutableStateFlow<ImportacionUiState>(ImportacionUiState.Inicial)
@@ -90,6 +93,65 @@ class RutaViewModel(
 
     fun cerrarImportacion() { _importacion.value = ImportacionUiState.Inicial }
 
+    private val _recomendacionGemini = MutableStateFlow<String?>(null)
+    val recomendacionGemini: StateFlow<String?> = _recomendacionGemini.asStateFlow()
+    private val _geminiCargando = MutableStateFlow(false)
+    val geminiCargando: StateFlow<Boolean> = _geminiCargando.asStateFlow()
+    private val _geminiError = MutableStateFlow<String?>(null)
+    val geminiError: StateFlow<String?> = _geminiError.asStateFlow()
+    private val _novedadesGitHub = MutableStateFlow<GitHubNovedades?>(null)
+    val novedadesGitHub: StateFlow<GitHubNovedades?> = _novedadesGitHub.asStateFlow()
+    private val _githubError = MutableStateFlow<String?>(null)
+    val githubError: StateFlow<String?> = _githubError.asStateFlow()
+    private val _githubCargando = MutableStateFlow(false)
+    val githubCargando: StateFlow<Boolean> = _githubCargando.asStateFlow()
+
+    fun cargarNovedadesGitHub() {
+        if (_githubCargando.value || _novedadesGitHub.value != null) return
+        viewModelScope.launch {
+            _githubCargando.value = true
+            integracionesRepository.obtenerNovedades().fold(
+                onSuccess = { _novedadesGitHub.value = it },
+                onFailure = { _githubError.value = "No se pudieron cargar las novedades de GitHub." }
+            )
+            _githubCargando.value = false
+        }
+    }
+
+    fun generarRecomendacionGemini(
+        origen: Direccion?,
+        destinos: List<Direccion>,
+        distanciaMetros: Double?,
+        duracionSegundos: Double?
+    ) {
+        if (_geminiCargando.value) return
+        if (origen == null || destinos.isEmpty()) {
+            _geminiError.value = "Selecciona un origen y al menos un destino para generar el resumen."
+            return
+        }
+        val datosRuta = buildString {
+            appendLine("Origen: ${origen.texto}.")
+            appendLine("Destinos en orden: ${destinos.mapIndexed { i, d -> "${i + 1}. ${d.texto}" }.joinToString("; ")}.")
+            distanciaMetros?.let { appendLine("Distancia calculada por OpenRouteService: ${"%.1f".format(Locale.US, it / 1000)} km.") }
+            duracionSegundos?.let { appendLine("Duración estimada por OpenRouteService: ${"%.0f".format(Locale.US, it / 60)} minutos.") }
+        }
+        val prompt = "Eres el asistente de RutaLista para domiciliarios del Valle de Aburrá, Colombia. " +
+            "Con los datos siguientes, redacta en español un resumen breve de la jornada y 2 recomendaciones prácticas. " +
+            "No inventes tráfico, tiempos, distancias ni condiciones que no aparezcan en los datos. " +
+            "Aclara que el orden y las métricas se calculan con OpenRouteService.\n$datosRuta"
+
+        viewModelScope.launch {
+            _geminiCargando.value = true
+            _geminiError.value = null
+            _recomendacionGemini.value = null
+            integracionesRepository.recomendarJornada(prompt).fold(
+                onSuccess = { _recomendacionGemini.value = it },
+                onFailure = { _geminiError.value = it.message ?: "No se pudo generar la recomendación." }
+            )
+            _geminiCargando.value = false
+        }
+    }
+
     private val _origen = MutableStateFlow<Direccion?>(null)
     val origen: StateFlow<Direccion?> = _origen.asStateFlow()
 
@@ -117,6 +179,8 @@ class RutaViewModel(
     private fun reiniciarResultados() {
         _ruta.value = RutaUiState.Inicial
         _optimizacion.value = OptimizacionUiState.Inicial
+        _recomendacionGemini.value = null
+        _geminiError.value = null
     }
 
     // ESTABLECER Y GESTIONAR ORIGEN
@@ -276,46 +340,48 @@ class RutaViewModel(
         val destinos = _pedidos.value
 
         viewModelScope.launch {
-            _ruta.value = RutaUiState.Cargando
+            calcularRutaYActualizar(origen, destinos)
+        }
+    }
 
-            try {
-                repository.calcularRuta(origen, destinos).fold(
-                    onSuccess = { rutaDetalle ->
-                        // El texto "geometry" de ORS se decodifica aquí, en el ViewModel,
-                        // para que la vista solo reciba puntos listos y no tenga lógica.
-                        // Si geometry viene nulo se guarda una lista vacía (el mapa avisará).
-                        _ruta.value = RutaUiState.Exito(
-                            ruta = rutaDetalle,
-                            origen = origen,
-                            destinos = destinos,
-                            puntosRuta = PolylineDecoder.decodificar(rutaDetalle.geometry.orEmpty())
-                        )
-                    },
-                    onFailure = {
-                        _ruta.value = RutaUiState.Error(
-                            it.message ?: "Error al calcular la ruta."
-                        )
-                    }
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _ruta.value = RutaUiState.Error(
-                    e.message ?: "Error inesperado."
-                )
-            }
+    private suspend fun calcularRutaYActualizar(origen: Direccion, destinos: List<Direccion>) {
+        _ruta.value = RutaUiState.Cargando
+        try {
+            repository.calcularRuta(origen, destinos).fold(
+                onSuccess = { rutaDetalle ->
+                    // Decodificar la geometría aquí mantiene la vista libre de lógica de API.
+                    _ruta.value = RutaUiState.Exito(
+                        ruta = rutaDetalle,
+                        origen = origen,
+                        destinos = destinos,
+                        puntosRuta = PolylineDecoder.decodificar(rutaDetalle.geometry.orEmpty())
+                    )
+                },
+                onFailure = {
+                    _ruta.value = RutaUiState.Error(it.message ?: "Error al calcular la ruta.")
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _ruta.value = RutaUiState.Error(e.message ?: "Error inesperado.")
         }
     }
 
     // OPTIMIZAR DESTINOS (Orden óptimo sin devoluciones ni rodeos)
-    fun optimizarRuta(origen: Direccion? = _origen.value) {
+    fun optimizarRuta(
+        origen: Direccion? = _origen.value,
+        onRutaPreparada: ((Boolean) -> Unit)? = null
+    ) {
         if (origen == null) {
             _optimizacion.value = OptimizacionUiState.Error("Selecciona un origen primero.")
+            onRutaPreparada?.invoke(false)
             return
         }
         val destinos = _pedidos.value
         if (destinos.isEmpty()) {
             _optimizacion.value = OptimizacionUiState.Error("Agrega al menos un destino para optimizar.")
+            onRutaPreparada?.invoke(false)
             return
         }
 
@@ -348,8 +414,9 @@ class RutaViewModel(
                 _pedidos.value = destinosOptimizados
                 _optimizacion.value = OptimizacionUiState.ExitoLocal("¡Destinos reordenados automáticamente en el mejor orden!")
 
-                // Recalcular la ruta completa con el nuevo orden
-                calcularRuta(origen)
+                // Esperar a tener el cálculo de carretera antes de dejar avanzar al resumen.
+                calcularRutaYActualizar(origen, destinosOptimizados)
+                onRutaPreparada?.invoke(_ruta.value is RutaUiState.Exito)
 
             } catch (e: CancellationException) {
                 throw e
@@ -357,7 +424,8 @@ class RutaViewModel(
                 val ordenLocal = optimizarLocalmente(origen, destinos)
                 _pedidos.value = ordenLocal
                 _optimizacion.value = OptimizacionUiState.ExitoLocal("¡Destinos reordenados automáticamente para no devolverte!")
-                calcularRuta(origen)
+                calcularRutaYActualizar(origen, ordenLocal)
+                onRutaPreparada?.invoke(_ruta.value is RutaUiState.Exito)
             }
         }
     }

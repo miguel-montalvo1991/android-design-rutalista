@@ -59,10 +59,28 @@ Los domiciliarios independientes organizan sus entregas manualmente (mensajes, n
 | osmdroid (OpenStreetMap) | Mapas |
 | Google Play Services Location | Ubicación GPS |
 | OpenRouteService (ORS) | Geocodificación, rutas y optimización |
+| Gemini API | Recomendaciones y resumen de la jornada a partir de la ruta calculada |
+| GitHub REST API | Consulta de versiones y notas publicadas del proyecto |
 | Google Stitch | Diseño UI/UX y flujo de pantallas |
 | Mermaid | Diagramas dentro de este README |
 
 ## 4. API que consumirá la app
+
+Además de OpenRouteService, el resumen de jornada integra estas APIs:
+
+| API | Método y ruta | Para qué se usa |
+|---|---|---|
+| Gemini | `POST /v1beta/models/gemini-3.5-flash-lite:generateContent` | Redactar recomendaciones usando origen, destinos y métricas calculadas; no inventa datos de tráfico |
+| GitHub | `GET /repos/miguel-montalvo1991/android-design-rutalista/releases?per_page=5` y `GET /repos/miguel-montalvo1991/android-design-rutalista/commits?per_page=5` | Mostrar la última versión publicada o, si no hay publicaciones, el cambio más reciente |
+
+La API pública de GitHub no requiere token para consultar las publicaciones de este repositorio. Gemini requiere `GEMINI_API_KEY`; se lee desde `local.properties`, igual que la clave de ORS. Ejemplo de propiedades (sin valores):
+
+```properties
+ORS_API_KEY=tu_clave_ors
+GEMINI_API_KEY=tu_clave_gemini
+```
+
+`local.properties` está excluido de Git. La clave de Gemini se incluye en el APK de desarrollo, por lo que esta integración directa es para pruebas académicas; una publicación de producción debe mover la llamada de Gemini a un backend que custodie la clave.
 
 Se consume **OpenRouteService** a través del servidor de HeiGIT (`https://api.heigit.org`).
 

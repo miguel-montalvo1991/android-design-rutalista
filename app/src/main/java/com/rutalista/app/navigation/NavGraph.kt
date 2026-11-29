@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -74,6 +75,16 @@ fun RutaListaNavGraph(
     val pedidos by rutaViewModel.pedidos.collectAsState()
     val origen by rutaViewModel.origen.collectAsState()
     val ruta by rutaViewModel.ruta.collectAsState()
+    val recomendacionGemini by rutaViewModel.recomendacionGemini.collectAsState()
+    val geminiCargando by rutaViewModel.geminiCargando.collectAsState()
+    val geminiError by rutaViewModel.geminiError.collectAsState()
+    val novedadesGitHub by rutaViewModel.novedadesGitHub.collectAsState()
+    val githubCargando by rutaViewModel.githubCargando.collectAsState()
+    val githubError by rutaViewModel.githubError.collectAsState()
+
+    LaunchedEffect(currentRoute) {
+        if (currentRoute == Destination.Summary.route) rutaViewModel.cargarNovedadesGitHub()
+    }
 
     Scaffold(
         bottomBar = {
@@ -146,6 +157,12 @@ fun RutaListaNavGraph(
                             onQuitar = { direccion -> rutaViewModel.quitar(direccion) },
                             onMoverArriba = { i -> rutaViewModel.moverArriba(i) },
                             onMoverAbajo = { i -> rutaViewModel.moverAbajo(i) },
+                            onReemplazarDestino = { index, nuevaDireccion ->
+                                rutaViewModel.reemplazarDestino(index, nuevaDireccion)
+                            },
+                            onGeocodificarRequest = { lat, lon, callback ->
+                                rutaViewModel.geocodificarPuntoMapa(lat, lon, callback)
+                            },
                             onContinuar = { navController.navigate(Destination.Summary.route) },
                             onVolverInicio = {
                                 navController.navigate(Destination.Home.route) {
@@ -168,7 +185,22 @@ fun RutaListaNavGraph(
                                         popUpTo(Destination.Home.route) { inclusive = true }
                                     }
                                 },
-                                onAtras = onBack
+                                onAtras = onBack,
+                                recomendacionGemini = recomendacionGemini,
+                                geminiCargando = geminiCargando,
+                                geminiError = geminiError,
+                                onGenerarRecomendacion = {
+                                    rutaViewModel.generarRecomendacionGemini(
+                                        origen = origen,
+                                        destinos = pedidos,
+                                        distanciaMetros = resumenRuta?.distance,
+                                        duracionSegundos = resumenRuta?.duration
+                                    )
+                                },
+                                githubRelease = novedadesGitHub?.releases?.firstOrNull(),
+                                githubCommit = novedadesGitHub?.commits?.firstOrNull(),
+                                githubCargando = githubCargando,
+                                githubError = githubError
                             )
                         }
 

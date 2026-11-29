@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.google.gson.JsonParser
 import com.rutalista.app.BuildConfig
 import com.rutalista.app.data.model.Direccion
 import com.rutalista.app.data.model.OptimizacionRequest
@@ -30,22 +31,44 @@ class RutaRepository(
     private val api: OrsApi = RetrofitClient.api
 ) {
 
+    private fun apiKeyConfigurada(): Boolean = BuildConfig.ORS_API_KEY.isNotBlank()
+
+    private fun errorApiKeyFaltante() =
+        Exception("Falta configurar ORS_API_KEY en local.properties.")
+
     // convierte un error HTTP en un mensaje claro para el usuario.
     // Lo usan las tres llamadas a la API (búsqueda, ruta y optimización),
     // así los mensajes son iguales en todas y no se repite código.
     // "accion" describe lo que se intentaba hacer, por ejemplo "calcular la ruta".
     // Importante: el mensaje nunca incluye la clave de API.
-    private fun mensajeParaHttp(e: HttpException, accion: String): String {
+    private fun detalleMensajeHttp(e: HttpException): String? = runCatching {
+            e.response()?.errorBody()?.string()
+                ?.let(JsonParser::parseString)
+                ?.asJsonObject
+                ?.getAsJsonObject("error")
+                ?.get("message")
+                ?.asString
+        }.getOrNull()
+
+    private fun mensajeParaHttp(
+        e: HttpException,
+        accion: String,
+        detalleServidor: String? = detalleMensajeHttp(e)
+    ): String {
         return when (e.code()) {
             401 -> "La clave de API falta o no es válida."
             403 -> "Acceso prohibido: la clave no tiene permiso para este servicio o tiene una restricción."
             429 -> "Se superó el límite de consultas. Espera un momento e inténtalo de nuevo."
+            404 -> detalleServidor?.let { "No se pudo $accion: $it" }
+                ?: "No se encontró el servicio o punto de la ruta (error 404)."
             else -> "No se pudo $accion (error ${e.code()})."
         }
     }
 
     // Buscar direcciones
     suspend fun buscarDireccion(texto: String): Result<List<Direccion>> {
+        if (!apiKeyConfigurada()) return Result.failure(errorApiKeyFaltante())
+
         return try {
             val respuesta = api.geocodeSearch(
                 apiKey = BuildConfig.ORS_API_KEY,
@@ -183,6 +206,7 @@ class RutaRepository(
                 Exception("Agrega al menos un destino.")
             )
         }
+        if (!apiKeyConfigurada()) return Result.failure(errorApiKeyFaltante())
 
         return try {
             val coordenadas = listOf(origen) + destinos
@@ -205,7 +229,25 @@ class RutaRepository(
 
         } catch (e: HttpException) {
             // Mismos mensajes que en la búsqueda: 401, 403, 429 y otros
-            Result.failure(Exception(mensajeParaHttp(e, "calcular la ruta")))
+            val detalleServidor = detalleMensajeHttp(e)
+            val indicePunto = Regex("specified coordinate\\s+(\\d+)")
+                .find(detalleServidor.orEmpty())
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.toIntOrNull()
+
+            if (e.code() == 404 && indicePunto != null) {
+                val ubicacion = when {
+                    indicePunto == 0 -> "el origen \"${origen.texto}\""
+                    indicePunto in 1..destinos.size -> "el destino \"${destinos[indicePunto - 1].texto}\""
+                    else -> "el punto ${indicePunto + 1}"
+                }
+                Result.failure(
+                    Exception("No hay una vía a menos de 350 m de $ubicacion. Elige un resultado cercano o ajusta el punto en el mapa.")
+                )
+            } else {
+                Result.failure(Exception(mensajeParaHttp(e, "calcular la ruta", detalleServidor)))
+            }
 
         } catch (e: SocketTimeoutException) {
             Result.failure(Exception("El servicio tardó demasiado en responder."))
@@ -234,6 +276,7 @@ class RutaRepository(
                 Exception("Agrega al menos un destino para optimizar.")
             )
         }
+        if (!apiKeyConfigurada()) return Result.failure(errorApiKeyFaltante())
 
         return try {
             val trabajos = destinos.mapIndexed { index, direccion ->
