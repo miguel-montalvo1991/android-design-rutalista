@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,7 +32,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.rutalista.app.core.NavegacionHelper
+import com.rutalista.app.core.PolylineDecoder
 import com.rutalista.app.ui.components.HeaderRutaLista
+import com.rutalista.app.ui.components.MapaRutaDialog
 import com.rutalista.app.ui.components.MapaSeleccionDialog
 import com.rutalista.app.ui.theme.*
 import com.rutalista.app.ui.viewmodel.*
@@ -232,7 +236,6 @@ fun RutaScreen(
                             is BusquedaUiState.Exito -> {
                                 val cantidad = (busqueda as BusquedaUiState.Exito).resultados.size
                                 Text(
-                                    // con 0 resultados avisamos en vez de mostrar "(0)"
                                     text = if (cantidad == 0) {
                                         "No se encontraron direcciones"
                                     } else {
@@ -456,10 +459,20 @@ fun RutaScreen(
 
                             Spacer(modifier = Modifier.width(12.dp))
 
+                            // Al tocar la dirección, se abre el mapa para ver/editar esta parada
                             Text(
                                 text = direccion.texto,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                modifier = Modifier.weight(1f)
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    color = PrimaryNavy
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        modoSeleccionOrigen = false
+                                        indexReemplazarDestino = index
+                                        mostrarMapaDialog = true
+                                    }
                             )
 
                             Row {
@@ -538,19 +551,107 @@ fun RutaScreen(
                     is RutaUiState.Exito -> {
                         val resultado = (ruta as RutaUiState.Exito).ruta
 
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = SurfaceLight),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = "Resultado de la Ruta",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = PrimaryNavy)
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = SurfaceLight),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "Resultado de la Ruta",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = PrimaryNavy)
+                                    )
+                                    Text("Distancia total: ${formatearDistancia(resultado.summary?.distance ?: 0.0)}")
+                                    Text("Duración estimada: ${formatearDuracion(resultado.summary?.duration ?: 0.0)}")
+                                }
+                            }
+
+                            var mostrarSelectorNavegacion by remember { mutableStateOf(false) }
+                            var mostrarMapaRutaDialog by remember { mutableStateOf(false) }
+
+                            Button(
+                                onClick = { mostrarSelectorNavegacion = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryNavy),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(imageVector = Icons.Default.Navigation, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Iniciar Recorrido / Navegación", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            }
+
+                            if (mostrarSelectorNavegacion) {
+                                AlertDialog(
+                                    onDismissRequest = { mostrarSelectorNavegacion = false },
+                                    title = { Text("Elegir Navegador") },
+                                    text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text("¿Cómo deseas iniciar tu recorrido hacia el primer destino?")
+                                            Button(
+                                                onClick = {
+                                                    mostrarSelectorNavegacion = false
+                                                    val destino = pedidos.firstOrNull()
+                                                    if (destino != null) {
+                                                        NavegacionHelper.abrirGoogleMaps(context, destino.lat, destino.lon, destino.texto)
+                                                    } else {
+                                                        Toast.makeText(context, "No hay destinos agregados.", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryNavy)
+                                            ) {
+                                                Text("Google Maps")
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    mostrarSelectorNavegacion = false
+                                                    val destino = pedidos.firstOrNull()
+                                                    if (destino != null) {
+                                                        NavegacionHelper.abrirWaze(context, destino.lat, destino.lon)
+                                                    } else {
+                                                        Toast.makeText(context, "No hay destinos agregados.", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryNavy)
+                                            ) {
+                                                Text("Waze")
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    mostrarSelectorNavegacion = false
+                                                    mostrarMapaRutaDialog = true
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text("Mapa Interno (osmdroid)")
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {},
+                                    dismissButton = {
+                                        TextButton(onClick = { mostrarSelectorNavegacion = false }) {
+                                            Text("Cancelar")
+                                        }
+                                    }
                                 )
-                                Text("Distancia total: ${formatearDistancia(resultado.summary?.distance ?: 0.0)}")
-                                Text("Duración estimada: ${formatearDuracion(resultado.summary?.duration ?: 0.0)}")
+                            }
+
+                            if (mostrarMapaRutaDialog) {
+                                val geometria = resultado.geometry ?: ""
+                                val puntosRuta = PolylineDecoder.decodificar(geometria)
+                                if (origen != null) {
+                                    MapaRutaDialog(
+                                        origen = origen!!,
+                                        destinos = pedidos,
+                                        puntosRuta = puntosRuta,
+                                        onDismiss = { mostrarMapaRutaDialog = false }
+                                    )
+                                }
                             }
                         }
                     }
@@ -574,7 +675,6 @@ fun RutaScreen(
                     viewModel.reemplazarDestino(indexReemplazarDestino!!, direccionSeleccionada)
                     indexReemplazarDestino = null
                 } else {
-                    //  mismo aviso que en la búsqueda manual
                     val agregado = viewModel.agregar(direccionSeleccionada)
                     Toast.makeText(
                         context,
