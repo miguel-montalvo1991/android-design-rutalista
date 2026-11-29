@@ -22,8 +22,10 @@ class GeminiApi(
 ) {
     fun extraerPedidos(context: Context, uri: Uri): List<PedidoExtraido> {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            ?: throw IOException("No se pudo leer la imagen seleccionada.")
+        val boundsStream = context.contentResolver.openInputStream(uri)
+            ?: throw IOException("No se pudo abrir la imagen seleccionada.")
+        // Con inJustDecodeBounds, decodeStream devuelve null a propósito y rellena outWidth/outHeight.
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("El archivo no es una imagen válida.")
 
         var sample = 1
