@@ -41,7 +41,7 @@ interface OrsApi {
     ): RutaResponse
 
     // Optimización de destinos (Vroom engine de ORS)
-    @POST("openrouteservice/optimization") // CAMBIO (antes: optimization) - ruta por confirmar
+    @POST("vroom/v0/optimization")
     suspend fun optimizarRuta(
         @Header("Authorization") apiKey: String,
         @Body solicitud: OptimizacionRequest
