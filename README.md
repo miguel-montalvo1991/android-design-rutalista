@@ -17,7 +17,7 @@ Los pedidos pueden llegar por mensajes o notas y sus direcciones deben organizar
 - Agregar, quitar, reemplazar y reordenar destinos.
 - Calcular una ruta en automóvil con distancia y duración estimadas.
 - Optimizar el orden de las paradas con VROOM mediante OpenRouteService. Si esa optimización falla, la app aplica un orden local por proximidad en línea recta. El cálculo de la ruta por carretera sigue dependiendo de ORS.
-- Importar una foto de una nota de pedidos con Gemini. Extrae nombre, dirección, teléfono y notas; la persona puede revisar y corregir los campos.
+- Capturar una foto en resolución completa con la cámara o elegirla de la galería. ML Kit Text Recognition lee la nota en el teléfono y propone nombre, dirección, teléfono y notas para revisión antes de agregar los destinos.
 - Buscar las direcciones reconocidas antes de agregarlas a la lista de destinos.
 - Consultar en GitHub las publicaciones y los commits recientes del repositorio.
 - Solicitar a Gemini un resumen de jornada y dos recomendaciones basadas en los datos disponibles de la ruta.
@@ -41,7 +41,8 @@ Los pedidos pueden llegar por mensajes o notas y sus direcciones deben organizar
 | osmdroid y OpenStreetMap | Visualización y selección de ubicaciones en el mapa |
 | Google Play Services Location | Ubicación GPS |
 | OpenRouteService (ORS) | Geocodificación, cálculo de rutas y optimización de paradas |
-| Gemini API | Extracción de pedidos desde imágenes y recomendaciones de jornada |
+| ML Kit Text Recognition | Lectura local de notas de pedidos, sin enviar la imagen a Gemini |
+| Gemini API | Resumen y recomendaciones de jornada |
 | GitHub REST API | Lectura de releases y commits del repositorio |
 
 ### OpenRouteService
@@ -55,16 +56,21 @@ La aplicación consulta https://api.heigit.org/ para estos servicios:
 | Cálculo de ruta | POST /openrouteservice/v2/directions/driving-car | Calcula recorrido, distancia, duración e instrucciones |
 | Optimización | POST /vroom/v0/optimization | Propone un orden para las paradas |
 
+### OCR local de pedidos
+
+La importación de fotos usa ML Kit Text Recognition en el dispositivo y procesa la imagen completa capturada por la cámara o seleccionada desde la galería. La foto de cámara se guarda temporalmente en la caché de la app para que el lector reciba la imagen a resolución completa. Esta lectura no consume cuota de Gemini ni envía la imagen a ese servicio. Para separar los campos con mayor precisión, usa etiquetas como Nombre:, Dirección: o Dirección de entrega:, Teléfono: y Notas:. Si no encuentra etiquetas, el texto reconocido queda en Notas para que se pueda completar manualmente.
+
+La geocodificación de las direcciones y el cálculo de rutas siguen dependiendo de OpenRouteService y de una conexión a internet. Si una dirección no se encuentra, el formulario conserva los datos para corregirla; al editar el pedido, se limpia el error anterior para que no se confunda con el resultado de la dirección corregida.
+
 ### Gemini
 
 La app realiza dos solicitudes distintas a Gemini:
 
 | Función | Modelo usado en el código | Resultado |
 |---|---|---|
-| Leer una foto de pedidos | gemini-3.8-flash | Datos estructurados: nombre, dirección, teléfono y notas |
 | Recomendar sobre la jornada | gemini-3.5-flash-lite | Resumen y recomendaciones basados en origen, destinos y métricas conocidas |
 
-La app no usa Gemini para calcular distancia, duración o tráfico. Esas métricas vienen de ORS. Los pedidos reconocidos se muestran para revisión y sus direcciones se geocodifican antes de agregarse a la ruta. Ante respuestas HTTP 503, la importación reintenta automáticamente hasta dos veces y conserva la foto para permitir otro intento. Ante el límite HTTP 429, indica que se debe esperar a que haya cuota disponible.
+La app no usa Gemini para calcular distancia, duración o tráfico. Esas métricas vienen de ORS. Gemini se reserva para el resumen y las recomendaciones de jornada.
 
 ### GitHub REST API
 
@@ -99,14 +105,14 @@ La aplicación utiliza MVVM con repositorios para separar la interfaz de las ope
 - **RutaViewModel:** coordina búsquedas, importación, destinos, optimización y resumen.
 - **RutaRepository:** consulta ORS y obtiene la ubicación del dispositivo.
 - **IntegracionesRepository:** consulta las novedades de GitHub y genera recomendaciones de jornada con Gemini.
-- **GeminiApi:** analiza imágenes de notas y extrae datos de pedidos.
+- **LocalOcrApi y PedidoOcrParser:** reconocen y separan el texto de las notas localmente.
 
 ## Estado de las pantallas
 
 | Pantalla o función | Estado |
 |---|---|
 | Inicio: búsqueda, origen, destinos, mapa y GPS | Implementada |
-| Importación de pedidos desde foto | Implementada como diálogo en Inicio |
+| Importación de pedidos desde foto con OCR local | Implementada como diálogo en Inicio |
 | Revisión: quitar, reemplazar y mover paradas | Implementada |
 | Resumen: ruta, recomendaciones Gemini y novedades GitHub | Implementada |
 | Planificación y Siguiente entrega | Marcadores pendientes de implementación |

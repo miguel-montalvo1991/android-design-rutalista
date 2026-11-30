@@ -92,6 +92,9 @@ dependencies {
     implementation(libs.osmdroid.android)
     implementation(libs.play.services.location)
 
+    // OCR local incluido en la app (funciona sin cuota ni conexión a Gemini)
+    implementation(libs.mlkit.text.recognition)
+
     // Tests
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

@@ -6,8 +6,7 @@ import com.rutalista.app.data.model.Direccion
 import com.rutalista.app.data.model.PedidoExtraido
 import com.rutalista.app.data.model.OptimizacionResponse
 import com.rutalista.app.data.repository.RutaRepository
-import com.rutalista.app.data.remote.GeminiApi
-import com.rutalista.app.data.remote.GeminiApiException
+import com.rutalista.app.data.remote.LocalOcrApi
 import com.rutalista.app.data.repository.IntegracionesRepository
 import com.rutalista.app.data.model.GitHubNovedades
 import java.util.Locale
@@ -25,7 +24,7 @@ import com.rutalista.app.core.PolylineDecoder
 
 class RutaViewModel(
     private val repository: RutaRepository = RutaRepository(),
-    private val geminiApi: GeminiApi = GeminiApi(),
+    private val localOcrApi: LocalOcrApi = LocalOcrApi(),
     private val integracionesRepository: IntegracionesRepository = IntegracionesRepository()
 ) : ViewModel() {
 
@@ -35,14 +34,18 @@ class RutaViewModel(
     fun analizarImagen(context: Context, uri: Uri) = viewModelScope.launch {
         _importacion.value = ImportacionUiState.Analizando
         try {
-            val pedidos = withContext(Dispatchers.IO) { geminiApi.extraerPedidos(context, uri) }
-            _importacion.value = ImportacionUiState.Revision(pedidos)
+            val resultado = withContext(Dispatchers.IO) { localOcrApi.extraerPedidos(context, uri) }
+            _importacion.value = if (resultado.pedidos.isEmpty()) {
+                ImportacionUiState.Error(resultado.advertencia ?: "No se encontró texto legible en la imagen.")
+            } else {
+                ImportacionUiState.Revision(resultado.pedidos, error = resultado.advertencia)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _importacion.value = ImportacionUiState.Error(
-                mensaje = e.message ?: "No se pudo analizar la imagen.",
-                permiteReintento = (e as? GeminiApiException)?.statusCode != 429
+                mensaje = e.message ?: "No se pudo leer el texto de la imagen.",
+                permiteReintento = true
             )
         }
     }
@@ -50,14 +53,18 @@ class RutaViewModel(
     fun analizarImagen(bitmap: Bitmap) = viewModelScope.launch {
         _importacion.value = ImportacionUiState.Analizando
         try {
-            val pedidos = withContext(Dispatchers.IO) { geminiApi.extraerPedidos(bitmap) }
-            _importacion.value = ImportacionUiState.Revision(pedidos)
+            val resultado = withContext(Dispatchers.IO) { localOcrApi.extraerPedidos(bitmap) }
+            _importacion.value = if (resultado.pedidos.isEmpty()) {
+                ImportacionUiState.Error(resultado.advertencia ?: "No se encontró texto legible en la imagen.")
+            } else {
+                ImportacionUiState.Revision(resultado.pedidos, error = resultado.advertencia)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _importacion.value = ImportacionUiState.Error(
-                mensaje = e.message ?: "No se pudo analizar la imagen.",
-                permiteReintento = (e as? GeminiApiException)?.statusCode != 429
+                mensaje = e.message ?: "No se pudo leer el texto de la imagen.",
+                permiteReintento = true
             )
         }
     }
@@ -65,7 +72,12 @@ class RutaViewModel(
     fun actualizarPedidoImportado(index: Int, pedido: PedidoExtraido) {
         val state = _importacion.value as? ImportacionUiState.Revision ?: return
         if (index !in state.pedidos.indices) return
-        _importacion.value = state.copy(pedidos = state.pedidos.toMutableList().also { it[index] = pedido })
+        // El error de geocodificación puede pertenecer a la dirección anterior.
+        // Al editar datos se limpia para no mostrar un mensaje desfasado.
+        _importacion.value = state.copy(
+            pedidos = state.pedidos.toMutableList().also { it[index] = pedido },
+            error = null
+        )
     }
 
     fun quitarPedidoImportado(index: Int) {
@@ -89,7 +101,13 @@ class RutaViewModel(
             val resultado = withContext(Dispatchers.IO) { repository.buscarDireccion(pedido.direccion) }
             val direccion = resultado.getOrNull()?.firstOrNull()
             if (direccion == null) {
-                _importacion.value = state.copy(error = "No se pudo ubicar: ${pedido.direccion}. Revisa la dirección y vuelve a confirmar.")
+                val detalle = resultado.exceptionOrNull()?.message
+                val mensaje = if (detalle != null) {
+                    "No se pudo buscar la dirección actual (${pedido.direccion}): $detalle"
+                } else {
+                    "No se encontró la dirección actual (${pedido.direccion}). Agrega barrio, ciudad y departamento, y vuelve a confirmar."
+                }
+                _importacion.value = state.copy(error = mensaje)
                 return@launch
             }
             destinos += direccion.copy(nombre = pedido.nombre, telefono = pedido.telefono, notas = pedido.notas)
