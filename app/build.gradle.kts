@@ -94,7 +94,6 @@ dependencies {
 
     // OCR local incluido en la app (funciona sin cuota ni conexión a Gemini)
     implementation(libs.mlkit.text.recognition)
-    implementation(libs.ucrop)
 
     // Tests
     testImplementation(libs.junit)
