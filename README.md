@@ -17,7 +17,7 @@ Los pedidos pueden llegar por mensajes o notas y sus direcciones deben organizar
 - Agregar, quitar, reemplazar y reordenar destinos.
 - Calcular una ruta en automóvil con distancia y duración estimadas.
 - Optimizar el orden de las paradas con VROOM mediante OpenRouteService. Si esa optimización falla, la app aplica un orden local por proximidad en línea recta. El cálculo de la ruta por carretera sigue dependiendo de ORS.
-- Capturar una foto en resolución completa con la cámara o elegirla de la galería. ML Kit Text Recognition lee la nota en el teléfono y propone nombre, dirección, teléfono y notas para revisión antes de agregar los destinos.
+- Capturar una foto en resolución completa con la cámara o elegirla de la galería, recortar la zona del pedido y procesarla con ML Kit Text Recognition en el teléfono. La app propone nombre, dirección, teléfono y notas para revisión antes de agregar los destinos.
 - Buscar las direcciones reconocidas antes de agregarlas a la lista de destinos.
 - Consultar en GitHub las publicaciones y los commits recientes del repositorio.
 - Solicitar a Gemini un resumen de jornada y dos recomendaciones basadas en los datos disponibles de la ruta.
@@ -58,7 +58,7 @@ La aplicación consulta https://api.heigit.org/ para estos servicios:
 
 ### OCR local de pedidos
 
-La importación de fotos usa ML Kit Text Recognition en el dispositivo y procesa la imagen completa capturada por la cámara o seleccionada desde la galería. La foto de cámara se guarda temporalmente en la caché de la app para que el lector reciba la imagen a resolución completa. Esta lectura no consume cuota de Gemini ni envía la imagen a ese servicio. Para separar los campos con mayor precisión, usa etiquetas como Nombre:, Dirección: o Dirección de entrega:, Teléfono: y Notas:. Si no encuentra etiquetas, el texto reconocido queda en Notas para que se pueda completar manualmente.
+La importación de fotos usa ML Kit Text Recognition en el dispositivo. Después de tomar o elegir una foto, puedes recortar la zona del pedido antes de leerla. La foto original de cámara se guarda temporalmente en la caché de la app a resolución completa; el recorte también se guarda allí y se elimina al cerrar el diálogo. Esta lectura no consume cuota de Gemini ni envía la imagen a ese servicio. Para separar los campos con mayor precisión, usa etiquetas como Nombre:, Dirección: o Dirección de entrega:, Teléfono: y Notas:. Si no encuentra etiquetas, el texto reconocido queda en Notas para que se pueda completar manualmente.
 
 La geocodificación de las direcciones y el cálculo de rutas siguen dependiendo de OpenRouteService y de una conexión a internet. Si una dirección no se encuentra, el formulario conserva los datos para corregirla; al editar el pedido, se limpia el error anterior para que no se confunda con el resultado de la dirección corregida.
 

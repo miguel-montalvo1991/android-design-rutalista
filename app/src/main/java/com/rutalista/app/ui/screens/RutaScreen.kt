@@ -1,8 +1,10 @@
 package com.rutalista.app.ui.screens
 
+import android.app.Activity
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,6 +46,7 @@ import com.rutalista.app.ui.components.MapaRutaDialog
 import com.rutalista.app.ui.components.MapaSeleccionDialog
 import com.rutalista.app.ui.theme.*
 import com.rutalista.app.ui.viewmodel.*
+import com.yalantis.ucrop.UCrop
 import java.util.Locale
 import java.io.File
 import kotlin.math.roundToInt
@@ -66,6 +69,8 @@ fun RutaScreen(
     var mostrarImportacion by remember { mutableStateOf(false) }
     var ultimaImagenUri by remember { mutableStateOf<Uri?>(null) }
     var uriFotoCamara by remember { mutableStateOf<Uri?>(null) }
+    var uriFotoRecortada by remember { mutableStateOf<Uri?>(null) }
+    var uriRecortePendiente by remember { mutableStateOf<Uri?>(null) }
 
     val origen by viewModel.origen.collectAsState()
     val busqueda by viewModel.busqueda.collectAsState()
@@ -74,21 +79,77 @@ fun RutaScreen(
     val ubicacionGpsState by viewModel.ubicacionGps.collectAsState()
     val importacion by viewModel.importacion.collectAsState()
 
+    fun borrarUriTemporal(uri: Uri?) {
+        if (uri != null) runCatching { context.contentResolver.delete(uri, null, null) }
+    }
+
+    val recorteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val destino = uriRecortePendiente
+        uriRecortePendiente = null
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val recortada = UCrop.getOutput(result.data!!)
+            if (recortada != null) {
+                uriFotoRecortada = recortada
+                ultimaImagenUri = recortada
+                viewModel.analizarImagen(context, recortada)
+            } else {
+                borrarUriTemporal(destino)
+                Toast.makeText(context, "No se pudo guardar la foto recortada.", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            borrarUriTemporal(destino)
+            if (result.resultCode == UCrop.RESULT_ERROR) {
+                val mensaje = result.data?.let { UCrop.getError(it) }?.localizedMessage
+                    ?: "No se pudo recortar la imagen."
+                Toast.makeText(context, mensaje, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun recortarImagen(uri: Uri) {
+        borrarUriTemporal(uriFotoRecortada)
+        uriFotoRecortada = null
+        ultimaImagenUri = null
+
+        val destino = crearUriCapturaPedido(context, "recorte_")
+        if (destino == null) {
+            Toast.makeText(context, "No se pudo preparar el recorte. Inténtalo de nuevo.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        uriRecortePendiente = destino
+        runCatching {
+            val opciones = UCrop.Options().apply {
+                setToolbarTitle("Recortar foto del pedido")
+                setCompressionFormat(Bitmap.CompressFormat.JPEG)
+                setCompressionQuality(95)
+                setFreeStyleCropEnabled(true)
+                setShowCropGrid(true)
+            }
+            UCrop.of(uri, destino)
+                .withMaxResultSize(4000, 4000)
+                .withOptions(opciones)
+                .start(context, recorteLauncher)
+        }.onFailure { error ->
+            borrarUriTemporal(destino)
+            uriRecortePendiente = null
+            Toast.makeText(context, error.localizedMessage ?: "No se pudo abrir el recortador.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     val galeriaLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            uriFotoCamara?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+            borrarUriTemporal(uriFotoCamara)
             uriFotoCamara = null
-            ultimaImagenUri = uri
-            viewModel.analizarImagen(context, uri)
+            recortarImagen(uri)
         }
     }
     val camaraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { guardada ->
         val uri = uriFotoCamara
         if (guardada && uri != null) {
-            ultimaImagenUri = uri
-            viewModel.analizarImagen(context, uri)
+            recortarImagen(uri)
         } else {
-            uri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+            borrarUriTemporal(uri)
             uriFotoCamara = null
         }
     }
@@ -738,7 +799,10 @@ fun RutaScreen(
                 if (uri == null) {
                     Toast.makeText(context, "No se pudo preparar la foto. Inténtalo de nuevo.", Toast.LENGTH_LONG).show()
                 } else {
-                    uriFotoCamara?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+                    borrarUriTemporal(uriFotoCamara)
+                    borrarUriTemporal(uriFotoRecortada)
+                    uriFotoRecortada = null
+                    ultimaImagenUri = null
                     uriFotoCamara = uri
                     camaraLauncher.launch(uri)
                 }
@@ -756,17 +820,21 @@ fun RutaScreen(
             onCerrar = {
                 mostrarImportacion = false
                 viewModel.cerrarImportacion()
-                uriFotoCamara?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+                borrarUriTemporal(uriFotoCamara)
+                borrarUriTemporal(uriFotoRecortada)
+                borrarUriTemporal(uriRecortePendiente)
                 uriFotoCamara = null
+                uriFotoRecortada = null
+                uriRecortePendiente = null
                 ultimaImagenUri = null
             }
         )
     }
 }
 
-private fun crearUriCapturaPedido(context: Context): Uri? = runCatching {
+private fun crearUriCapturaPedido(context: Context, prefijo: String = "pedido_"): Uri? = runCatching {
     val directory = File(context.cacheDir, "capturas_pedidos").apply { mkdirs() }
-    val photo = File.createTempFile("pedido_", ".jpg", directory)
+    val photo = File.createTempFile(prefijo, ".jpg", directory)
     FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photo)
 }.getOrNull()
 
@@ -787,7 +855,7 @@ private fun ImportarPedidosDialog(
         text = {
             when (state) {
                 ImportacionUiState.Inicial -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Toma una foto de la nota o selecciónala de la galería. El texto se procesa en este teléfono, sin enviarlo a Gemini.")
+                    Text("Toma una foto o selecciónala de la galería. Puedes recortarla antes de leerla. El texto se procesa en este teléfono, sin enviarlo a Gemini.")
                     Text("Para separar mejor los pedidos, escribe etiquetas como Nombre:, Dirección:, Teléfono: y Notas:", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = onCamara, modifier = Modifier.fillMaxWidth()) { Text("Tomar foto") }
                     OutlinedButton(onClick = onGaleria, modifier = Modifier.fillMaxWidth()) { Text("Elegir de galería") }
