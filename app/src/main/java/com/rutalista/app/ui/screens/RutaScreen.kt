@@ -3,6 +3,8 @@ package com.rutalista.app.ui.screens
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,6 +63,8 @@ fun RutaScreen(
 
     var mostrarMapaDialog by remember { mutableStateOf(false) }
     var mostrarImportacion by remember { mutableStateOf(false) }
+    var ultimaImagenUri by remember { mutableStateOf<Uri?>(null) }
+    var ultimaImagenCamara by remember { mutableStateOf<Bitmap?>(null) }
 
     val origen by viewModel.origen.collectAsState()
     val busqueda by viewModel.busqueda.collectAsState()
@@ -70,10 +74,18 @@ fun RutaScreen(
     val importacion by viewModel.importacion.collectAsState()
 
     val galeriaLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) viewModel.analizarImagen(context, uri)
+        if (uri != null) {
+            ultimaImagenUri = uri
+            ultimaImagenCamara = null
+            viewModel.analizarImagen(context, uri)
+        }
     }
     val camaraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        if (bitmap != null) viewModel.analizarImagen(bitmap)
+        if (bitmap != null) {
+            ultimaImagenUri = null
+            ultimaImagenCamara = bitmap
+            viewModel.analizarImagen(bitmap)
+        }
     }
 
     // Manejador de permisos de ubicación GPS
@@ -718,12 +730,21 @@ fun RutaScreen(
             state = importacion,
             onCamara = { camaraLauncher.launch(null) },
             onGaleria = { galeriaLauncher.launch("image/*") },
+            onReintentar = {
+                when {
+                    ultimaImagenUri != null -> viewModel.analizarImagen(context, ultimaImagenUri!!)
+                    ultimaImagenCamara != null -> viewModel.analizarImagen(ultimaImagenCamara!!)
+                    else -> galeriaLauncher.launch("image/*")
+                }
+            },
             onActualizar = viewModel::actualizarPedidoImportado,
             onQuitar = viewModel::quitarPedidoImportado,
             onConfirmar = viewModel::confirmarPedidosImportados,
             onCerrar = {
                 mostrarImportacion = false
                 viewModel.cerrarImportacion()
+                ultimaImagenUri = null
+                ultimaImagenCamara = null
             }
         )
     }
@@ -734,6 +755,7 @@ private fun ImportarPedidosDialog(
     state: ImportacionUiState,
     onCamara: () -> Unit,
     onGaleria: () -> Unit,
+    onReintentar: () -> Unit,
     onActualizar: (Int, com.rutalista.app.data.model.PedidoExtraido) -> Unit,
     onQuitar: (Int) -> Unit,
     onConfirmar: () -> Unit,
@@ -757,7 +779,14 @@ private fun ImportarPedidosDialog(
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(12.dp)); Text("Buscando las direcciones…")
                 }
-                is ImportacionUiState.Error -> Text(state.mensaje, color = MaterialTheme.colorScheme.error)
+                is ImportacionUiState.Error -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(state.mensaje, color = MaterialTheme.colorScheme.error)
+                    if (state.permiteReintento) {
+                        Text("La foto seleccionada se conserva para que puedas reintentar sin elegirla otra vez.")
+                    } else {
+                        Text("No envíes más solicitudes por ahora; revisa el uso del proyecto y espera a que se restablezca la cuota.")
+                    }
+                }
                 is ImportacionUiState.Confirmada -> Text("Se agregaron ${state.cantidad} destinos a la ruta.")
                 is ImportacionUiState.Revision -> Column(
                     modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
@@ -783,12 +812,20 @@ private fun ImportarPedidosDialog(
             when (state) {
                 is ImportacionUiState.Revision -> Button(onClick = onConfirmar) { Text("Confirmar destinos") }
                 is ImportacionUiState.Confirmada -> Button(onClick = onCerrar) { Text("Listo") }
+                is ImportacionUiState.Error -> if (state.permiteReintento) {
+                    Button(onClick = onReintentar) { Text("Reintentar") }
+                } else {
+                    Button(onClick = onCerrar) { Text("Entendido") }
+                }
                 else -> TextButton(onClick = onCerrar) { Text("Cerrar") }
             }
         },
         dismissButton = {
             when (state) {
-                is ImportacionUiState.Revision, is ImportacionUiState.Error -> TextButton(onClick = onGaleria) { Text("Elegir otra foto") }
+                is ImportacionUiState.Revision -> TextButton(onClick = onGaleria) { Text("Elegir otra foto") }
+                is ImportacionUiState.Error -> if (state.permiteReintento) {
+                    TextButton(onClick = onGaleria) { Text("Elegir otra foto") }
+                }
                 else -> Unit
             }
         }
