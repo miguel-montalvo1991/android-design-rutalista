@@ -767,13 +767,14 @@ private fun ImportarPedidosDialog(
         text = {
             when (state) {
                 ImportacionUiState.Inicial -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Toma una foto de la nota o selecciónala de la galería.")
+                    Text("Toma una foto de la nota o selecciónala de la galería. El texto se procesa en este teléfono, sin enviarlo a Gemini.")
+                    Text("Para separar mejor los pedidos, escribe etiquetas como Nombre:, Dirección:, Teléfono: y Notas:", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = onCamara, modifier = Modifier.fillMaxWidth()) { Text("Tomar foto") }
                     OutlinedButton(onClick = onGaleria, modifier = Modifier.fillMaxWidth()) { Text("Elegir de galería") }
                 }
                 ImportacionUiState.Analizando -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(12.dp)); Text("Analizando la nota con Gemini…")
+                    Spacer(Modifier.width(12.dp)); Text("Leyendo el texto en este teléfono…")
                 }
                 ImportacionUiState.Geocodificando -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)

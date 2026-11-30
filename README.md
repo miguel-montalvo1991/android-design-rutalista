@@ -59,6 +59,7 @@ Los domiciliarios independientes organizan sus entregas manualmente (mensajes, n
 | osmdroid (OpenStreetMap) | Mapas |
 | Google Play Services Location | Ubicación GPS |
 | OpenRouteService (ORS) | Geocodificación, rutas y optimización |
+| ML Kit Text Recognition | OCR local de notas de pedidos; no consume cuota de Gemini |
 | Gemini API | Recomendaciones y resumen de la jornada a partir de la ruta calculada |
 | GitHub REST API | Consulta de versiones y notas publicadas del proyecto |
 | Google Stitch | Diseño UI/UX y flujo de pantallas |

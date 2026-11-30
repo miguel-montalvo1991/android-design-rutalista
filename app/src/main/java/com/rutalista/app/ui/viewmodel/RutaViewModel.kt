@@ -6,8 +6,7 @@ import com.rutalista.app.data.model.Direccion
 import com.rutalista.app.data.model.PedidoExtraido
 import com.rutalista.app.data.model.OptimizacionResponse
 import com.rutalista.app.data.repository.RutaRepository
-import com.rutalista.app.data.remote.GeminiApi
-import com.rutalista.app.data.remote.GeminiApiException
+import com.rutalista.app.data.remote.LocalOcrApi
 import com.rutalista.app.data.repository.IntegracionesRepository
 import com.rutalista.app.data.model.GitHubNovedades
 import java.util.Locale
@@ -25,7 +24,7 @@ import com.rutalista.app.core.PolylineDecoder
 
 class RutaViewModel(
     private val repository: RutaRepository = RutaRepository(),
-    private val geminiApi: GeminiApi = GeminiApi(),
+    private val localOcrApi: LocalOcrApi = LocalOcrApi(),
     private val integracionesRepository: IntegracionesRepository = IntegracionesRepository()
 ) : ViewModel() {
 
@@ -35,14 +34,18 @@ class RutaViewModel(
     fun analizarImagen(context: Context, uri: Uri) = viewModelScope.launch {
         _importacion.value = ImportacionUiState.Analizando
         try {
-            val pedidos = withContext(Dispatchers.IO) { geminiApi.extraerPedidos(context, uri) }
-            _importacion.value = ImportacionUiState.Revision(pedidos)
+            val resultado = withContext(Dispatchers.IO) { localOcrApi.extraerPedidos(context, uri) }
+            _importacion.value = if (resultado.pedidos.isEmpty()) {
+                ImportacionUiState.Error(resultado.advertencia ?: "No se encontró texto legible en la imagen.")
+            } else {
+                ImportacionUiState.Revision(resultado.pedidos, error = resultado.advertencia)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _importacion.value = ImportacionUiState.Error(
-                mensaje = e.message ?: "No se pudo analizar la imagen.",
-                permiteReintento = (e as? GeminiApiException)?.statusCode != 429
+                mensaje = e.message ?: "No se pudo leer el texto de la imagen.",
+                permiteReintento = true
             )
         }
     }
@@ -50,14 +53,18 @@ class RutaViewModel(
     fun analizarImagen(bitmap: Bitmap) = viewModelScope.launch {
         _importacion.value = ImportacionUiState.Analizando
         try {
-            val pedidos = withContext(Dispatchers.IO) { geminiApi.extraerPedidos(bitmap) }
-            _importacion.value = ImportacionUiState.Revision(pedidos)
+            val resultado = withContext(Dispatchers.IO) { localOcrApi.extraerPedidos(bitmap) }
+            _importacion.value = if (resultado.pedidos.isEmpty()) {
+                ImportacionUiState.Error(resultado.advertencia ?: "No se encontró texto legible en la imagen.")
+            } else {
+                ImportacionUiState.Revision(resultado.pedidos, error = resultado.advertencia)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _importacion.value = ImportacionUiState.Error(
-                mensaje = e.message ?: "No se pudo analizar la imagen.",
-                permiteReintento = (e as? GeminiApiException)?.statusCode != 429
+                mensaje = e.message ?: "No se pudo leer el texto de la imagen.",
+                permiteReintento = true
             )
         }
     }
