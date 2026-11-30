@@ -1,224 +1,131 @@
-# 📍 RutaLista Inteligente
+# RutaLista
 
-Aplicación Android para **domiciliarios independientes** que necesitan organizar y optimizar sus recorridos de entrega en el Área Metropolitana del Valle de Aburrá (Antioquia, Colombia).
+Aplicación Android para ayudar a domiciliarios independientes del Área Metropolitana del Valle de Aburrá a organizar y calcular sus recorridos de entrega.
 
-**Programa:** Análisis y Desarrollo de Software (ADSO) – SENA
-**Plataforma:** Android · **Lenguaje:** Kotlin
+**Programa:** Análisis y Desarrollo de Software (ADSO), SENA
+**Plataforma:** Android
+**Lenguaje:** Kotlin
 
----
+## Problema y objetivo
 
-## 🔗 Enlaces del proyecto
+Los pedidos pueden llegar por mensajes o notas y sus direcciones deben organizarse manualmente. RutaLista reúne el origen y los destinos, permite revisar el orden de las paradas y calcula el recorrido.
+
+## Funcionalidades implementadas
+
+- Buscar direcciones por texto y seleccionar ubicaciones desde el mapa.
+- Usar el GPS del dispositivo para definir el origen.
+- Agregar, quitar, reemplazar y reordenar destinos.
+- Calcular una ruta en automóvil con distancia y duración estimadas.
+- Optimizar el orden de las paradas con VROOM mediante OpenRouteService. Si esa optimización falla, la app aplica un orden local por proximidad en línea recta. El cálculo de la ruta por carretera sigue dependiendo de ORS.
+- Importar una foto de una nota de pedidos con Gemini. Extrae nombre, dirección, teléfono y notas; la persona puede revisar y corregir los campos.
+- Buscar las direcciones reconocidas antes de agregarlas a la lista de destinos.
+- Consultar en GitHub las publicaciones y los commits recientes del repositorio.
+- Solicitar a Gemini un resumen de jornada y dos recomendaciones basadas en los datos disponibles de la ruta.
+
+## Flujo principal
+
+1. Definir el origen con búsqueda, mapa o GPS.
+2. Agregar destinos manualmente o importar una foto de pedidos.
+3. Revisar los pedidos extraídos y corregirlos si es necesario.
+4. Optimizar el orden de las paradas y calcular la ruta.
+5. Revisar la lista y abrir el resumen de jornada.
+
+## Herramientas y servicios
+
+| Herramienta | Uso en RutaLista |
+|---|---|
+| Kotlin | Lenguaje de la aplicación |
+| Jetpack Compose y Material 3 | Interfaz de usuario |
+| MVVM y Repository | Separación de interfaz, estado y acceso a datos |
+| Retrofit, Gson y OkHttp | Comunicación con servicios HTTP |
+| osmdroid y OpenStreetMap | Visualización y selección de ubicaciones en el mapa |
+| Google Play Services Location | Ubicación GPS |
+| OpenRouteService (ORS) | Geocodificación, cálculo de rutas y optimización de paradas |
+| Gemini API | Extracción de pedidos desde imágenes y recomendaciones de jornada |
+| GitHub REST API | Lectura de releases y commits del repositorio |
+
+### OpenRouteService
+
+La aplicación consulta https://api.heigit.org/ para estos servicios:
+
+| Operación | Ruta | Uso |
+|---|---|---|
+| Búsqueda de direcciones | GET /pelias/v1/search | Convierte texto en una dirección con coordenadas |
+| Geocodificación inversa | GET /pelias/v1/reverse | Obtiene una dirección a partir de coordenadas |
+| Cálculo de ruta | POST /openrouteservice/v2/directions/driving-car | Calcula recorrido, distancia, duración e instrucciones |
+| Optimización | POST /vroom/v0/optimization | Propone un orden para las paradas |
+
+### Gemini
+
+La app realiza dos solicitudes distintas a Gemini:
+
+| Función | Modelo usado en el código | Resultado |
+|---|---|---|
+| Leer una foto de pedidos | gemini-3.8-flash | Datos estructurados: nombre, dirección, teléfono y notas |
+| Recomendar sobre la jornada | gemini-3.5-flash-lite | Resumen y recomendaciones basados en origen, destinos y métricas conocidas |
+
+La app no usa Gemini para calcular distancia, duración o tráfico. Esas métricas vienen de ORS. Los pedidos reconocidos se muestran para revisión y sus direcciones se geocodifican antes de agregarse a la ruta. Ante respuestas HTTP 503, la importación reintenta automáticamente hasta dos veces y conserva la foto para permitir otro intento. Ante el límite HTTP 429, indica que se debe esperar a que haya cuota disponible.
+
+### GitHub REST API
+
+La app consulta estos recursos del repositorio público:
+
+- GET /repos/miguel-montalvo1991/android-design-rutalista/releases?per_page=5
+- GET /repos/miguel-montalvo1991/android-design-rutalista/commits?per_page=5
+
+Esta integración **solo lee y muestra novedades**. No crea commits, no sube archivos ni actualiza el README. Los cambios de código se publican con Git desde Android Studio o una terminal. La consulta pública no requiere token.
+
+## Configuración local
+
+1. Obtén las claves de OpenRouteService y Gemini.
+2. Abre el archivo local.properties en la raíz del proyecto.
+3. Agrega las propiedades, sin comillas:
+
+    sdk.dir=RUTA_LOCAL_DEL_ANDROID_SDK
+    ORS_API_KEY=tu_clave_ors
+    GEMINI_API_KEY=tu_clave_gemini
+
+4. Sincroniza el proyecto con Gradle y compila la aplicación.
+
+local.properties está excluido de Git. No compartas ni publiques sus valores. Gradle copia las claves de ORS y Gemini a BuildConfig para usarlas durante la ejecución. Por eso, aunque no se suban a Git, una clave incluida dentro del APK puede extraerse. La integración directa de Gemini sirve para pruebas académicas; para distribuir la aplicación, se recomienda llamar a Gemini desde un backend que proteja la clave.
+
+La búsqueda de direcciones, el cálculo de ruta, la optimización remota y las funciones de Gemini requieren conexión a internet y claves válidas. GitHub consulta el repositorio público sin token.
+
+## Arquitectura
+
+La aplicación utiliza MVVM con repositorios para separar la interfaz de las operaciones de datos.
+
+- **Pantallas:** muestran el estado y reciben acciones del usuario.
+- **RutaViewModel:** coordina búsquedas, importación, destinos, optimización y resumen.
+- **RutaRepository:** consulta ORS y obtiene la ubicación del dispositivo.
+- **IntegracionesRepository:** consulta las novedades de GitHub y genera recomendaciones de jornada con Gemini.
+- **GeminiApi:** analiza imágenes de notas y extrae datos de pedidos.
+
+## Estado de las pantallas
+
+| Pantalla o función | Estado |
+|---|---|
+| Inicio: búsqueda, origen, destinos, mapa y GPS | Implementada |
+| Importación de pedidos desde foto | Implementada como diálogo en Inicio |
+| Revisión: quitar, reemplazar y mover paradas | Implementada |
+| Resumen: ruta, recomendaciones Gemini y novedades GitHub | Implementada |
+| Planificación y Siguiente entrega | Marcadores pendientes de implementación |
+
+El orden sugerido por la alternativa local usa proximidad geográfica en línea recta. No representa necesariamente la ruta más rápida por carretera.
+
+## Enlaces del proyecto
 
 | Recurso | Enlace |
 |---|---|
-| 🎨 Prototipo UI/UX (Google Stitch) | https://stitch.google.com/projects/10905825141307537811 |
-| 🎥 Video de presentación (máx. 5 min) | `PEGAR_AQUI_EL_ENLACE_DEL_VIDEO` |
-| 💻 Repositorio | https://github.com/miguel-montalvo1991/android-design-rutalista |
+| Repositorio | [android-design-rutalista](https://github.com/miguel-montalvo1991/android-design-rutalista) |
+| Prototipo UI/UX en Google Stitch | [Abrir prototipo](https://stitch.google.com/projects/10905825141307537811) |
+| Video de presentación | Pendiente de agregar |
+
+## Integrantes
+
+- Luis Miguel Montalvo
+- Diego Bermúdez
 
 ---
 
-## 📑 Índice
-
-1. [Descripción y objetivo](#1-descripción-y-objetivo)
-2. [Problema que resuelve](#2-problema-que-resuelve)
-3. [Tecnologías](#3-tecnologías)
-4. [API que consumirá la app](#4-api-que-consumirá-la-app)
-5. [Diagrama de datos (ER)](#5-diagrama-de-datos-er)
-6. [Arquitectura](#6-arquitectura)
-7. [Pantallas y flujo de navegación](#7-pantallas-y-flujo-de-navegación)
-8. [Integrantes](#8-integrantes)
-
----
-
-## 1. Descripción y objetivo
-
-RutaLista ayuda a un domiciliario a **reunir sus destinos del día, ordenarlos de la forma más eficiente y recorrerlos**, sin tener que organizar las direcciones a mano.
-
-**Objetivo general:** diseñar una aplicación móvil que permita gestionar ubicaciones y optimizar recorridos de entrega mediante servicios de geolocalización y cálculo de rutas.
-
-**Objetivos específicos**
-
-- Permitir definir un punto de origen y varios destinos por búsqueda de texto, selección en el mapa o GPS.
-- Calcular la distancia y el tiempo estimado de un recorrido.
-- Sugerir el mejor orden de las paradas para evitar devolverse.
-- Mostrar un resumen de la jornada.
-
-## 2. Problema que resuelve
-
-Los domiciliarios independientes organizan sus entregas manualmente (mensajes, notas, memoria). Esto consume tiempo, genera recorridos innecesariamente largos y aumenta el costo de combustible y el tiempo de espera de los clientes.
-
-## 3. Tecnologías
-
-| Tecnología | Función |
-|---|---|
-| Kotlin | Lenguaje de programación |
-| Android Studio | Entorno de desarrollo |
-| Jetpack Compose + Material 3 | Interfaces |
-| MVVM | Arquitectura |
-| Retrofit + OkHttp | Consumo de la API REST |
-| osmdroid (OpenStreetMap) | Mapas |
-| Google Play Services Location | Ubicación GPS |
-| OpenRouteService (ORS) | Geocodificación, rutas y optimización |
-| Gemini API | Recomendaciones y resumen de la jornada a partir de la ruta calculada |
-| GitHub REST API | Consulta de versiones y notas publicadas del proyecto |
-| Google Stitch | Diseño UI/UX y flujo de pantallas |
-| Mermaid | Diagramas dentro de este README |
-
-## 4. API que consumirá la app
-
-Además de OpenRouteService, el resumen de jornada integra estas APIs:
-
-| API | Método y ruta | Para qué se usa |
-|---|---|---|
-| Gemini | `POST /v1beta/models/gemini-3.5-flash-lite:generateContent` | Redactar recomendaciones usando origen, destinos y métricas calculadas; no inventa datos de tráfico |
-| GitHub | `GET /repos/miguel-montalvo1991/android-design-rutalista/releases?per_page=5` y `GET /repos/miguel-montalvo1991/android-design-rutalista/commits?per_page=5` | Mostrar la última versión publicada o, si no hay publicaciones, el cambio más reciente |
-
-La API pública de GitHub no requiere token para consultar las publicaciones de este repositorio. Gemini requiere `GEMINI_API_KEY`; se lee desde `local.properties`, igual que la clave de ORS. Ejemplo de propiedades (sin valores):
-
-```properties
-ORS_API_KEY=tu_clave_ors
-GEMINI_API_KEY=tu_clave_gemini
-```
-
-`local.properties` está excluido de Git. La clave de Gemini se incluye en el APK de desarrollo, por lo que esta integración directa es para pruebas académicas; una publicación de producción debe mover la llamada de Gemini a un backend que custodie la clave.
-
-Se consume **OpenRouteService** a través del servidor de HeiGIT (`https://api.heigit.org`).
-
-| Servicio | Método y ruta | Para qué se usa |
-|---|---|---|
-| Geocodificación | `GET /pelias/v1/search` | Convertir un texto en una dirección con coordenadas |
-| Geocodificación inversa | `GET /pelias/v1/reverse` | Convertir un punto del mapa o del GPS en una dirección |
-| Direcciones | `POST /openrouteservice/v2/directions/driving-car/json` | Calcular la ruta, distancia, duración e instrucciones |
-| Optimización | `POST /vroom/v0/optimization` | Calcular el mejor orden de las paradas |
-
-La autenticación se hace con una **clave de API** que se guarda en `local.properties` y **nunca** se sube al repositorio.
-
-### Recursos (entidades) que provienen de la API
-
-| # | Recurso | Origen en la API |
-|---|---|---|
-| 1 | **Dirección** | Resultado de geocodificación (texto + coordenadas) |
-| 2 | **Ruta** (con segmentos y pasos) | Respuesta de direcciones |
-| 3 | **Ruta optimizada** | Respuesta de optimización |
-| 4 | **Parada** | Pasos de la ruta optimizada (trabajos) |
-
-## 5. Diagrama de datos (ER)
-
-```mermaid
-erDiagram
-    DIRECCION {
-        string texto
-        float latitud
-        float longitud
-    }
-    RUTA {
-        float distancia_m
-        float duracion_s
-        string geometria
-    }
-    SEGMENTO {
-        float distancia_m
-        float duracion_s
-    }
-    PASO {
-        string instruccion
-        string nombre_via
-        float distancia_m
-        float duracion_s
-    }
-    RUTA_OPTIMIZADA {
-        int vehiculo
-        float distancia_m
-        float duracion_s
-    }
-    PARADA {
-        int id_trabajo
-        string tipo
-        float llegada_s
-    }
-
-    DIRECCION }o--o{ RUTA : "es origen o destino de"
-    RUTA ||--|{ SEGMENTO : "se divide en"
-    SEGMENTO ||--|{ PASO : "contiene"
-    RUTA_OPTIMIZADA ||--|{ PARADA : "ordena"
-    PARADA }o--|| DIRECCION : "se ubica en"
-```
-
-## 6. Arquitectura
-
-La app usa **MVVM** con una capa **Repository** y una capa **Remote** para hablar con la API.
-
-```mermaid
-flowchart LR
-    subgraph View["View · Jetpack Compose"]
-        S["Pantallas<br/>Inicio · Revisión · Resumen"]
-        M["Mapas osmdroid"]
-    end
-
-    subgraph VM["ViewModel"]
-        V["RutaViewModel<br/>estados de UI"]
-    end
-
-    subgraph Repo["Repository"]
-        R["RutaRepository"]
-    end
-
-    subgraph Remote["Remote"]
-        A["OrsApi · Retrofit"]
-    end
-
-    ORS[("OpenRouteService API")]
-    GPS[("GPS del dispositivo")]
-
-    S -->|"acciones del usuario"| V
-    M -->|"punto seleccionado"| V
-    V -->|"estados observables"| S
-    V --> R
-    R --> A
-    A -->|"HTTPS + clave de API"| ORS
-    R --> GPS
-```
-
-**Responsabilidades**
-
-- **View:** solo muestra información y envía las acciones del usuario al ViewModel.
-- **ViewModel:** guarda el estado de la pantalla (cargando, éxito, error) y coordina las operaciones.
-- **Repository:** centraliza el acceso a la API y al GPS y traduce los errores a mensajes legibles.
-- **Remote:** define las llamadas HTTP.
-
-## 7. Pantallas y flujo de navegación
-
-> 🎨 Diseño completo y navegable en **Google Stitch**: `PEGAR_AQUI_EL_ENLACE_DE_STITCH`
-
-| # | Pantalla | Qué hace |
-|---|---|---|
-| 1 | **Inicio** | Buscar direcciones, elegir origen y destinos (texto, mapa o GPS), calcular la ruta y optimizar el orden |
-| 2 | **Importar** | Cargar pedidos del día *(planificada)* |
-| 3 | **Revisión de paradas** | Reordenar las paradas con flechas o quitar destinos |
-| 4 | **Planificación** | Confirmar el orden y la hora de cada parada *(planificada)* |
-| 5 | **Siguiente entrega** | Mostrar la próxima parada del recorrido *(planificada)* |
-| 6 | **Resumen de jornada** | Ver cómo quedó el recorrido del día |
-
-```mermaid
-flowchart LR
-    H["Inicio"] --> I["Importar"]
-    I --> R["Revisión de paradas"]
-    R --> P["Planificación"]
-    P --> N["Siguiente entrega"]
-    N --> S["Resumen de jornada"]
-
-    H -. "atajo" .-> R
-    R -. "atajo" .-> S
-```
-
-## 8. Integrantes
-
-| Nombre 
-|---|---|
-| Luis Miguel Montalvo 
-| Diego Bermúdez 
-
-
----
-
-*Proyecto académico del programa ADSO – SENA. Los datos de prueba son ficticios y ninguna clave se publica en el repositorio.*
+Proyecto académico del programa ADSO, SENA. Usa datos de prueba y no publiques claves de API.
