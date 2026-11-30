@@ -73,7 +73,7 @@ class GeminiApi(
             .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
         val (statusCode, body) = enviarConReintentos(request)
         if (statusCode !in 200..299) {
-            throw IOException(mensajeError(statusCode, body))
+            throw GeminiApiException(statusCode, mensajeError(statusCode, body))
         }
             val text = JSONObject(body).getJSONArray("candidates").getJSONObject(0)
                 .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
@@ -133,3 +133,5 @@ class GeminiApi(
         private const val ESPERA_INICIAL_MS = 1500L
     }
 }
+
+class GeminiApiException(val statusCode: Int, message: String) : IOException(message)

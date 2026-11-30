@@ -781,7 +781,11 @@ private fun ImportarPedidosDialog(
                 }
                 is ImportacionUiState.Error -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(state.mensaje, color = MaterialTheme.colorScheme.error)
-                    Text("La foto seleccionada se conserva para que puedas reintentar sin elegirla otra vez.")
+                    if (state.permiteReintento) {
+                        Text("La foto seleccionada se conserva para que puedas reintentar sin elegirla otra vez.")
+                    } else {
+                        Text("No envíes más solicitudes por ahora; revisa el uso del proyecto y espera a que se restablezca la cuota.")
+                    }
                 }
                 is ImportacionUiState.Confirmada -> Text("Se agregaron ${state.cantidad} destinos a la ruta.")
                 is ImportacionUiState.Revision -> Column(
@@ -808,13 +812,20 @@ private fun ImportarPedidosDialog(
             when (state) {
                 is ImportacionUiState.Revision -> Button(onClick = onConfirmar) { Text("Confirmar destinos") }
                 is ImportacionUiState.Confirmada -> Button(onClick = onCerrar) { Text("Listo") }
-                is ImportacionUiState.Error -> Button(onClick = onReintentar) { Text("Reintentar") }
+                is ImportacionUiState.Error -> if (state.permiteReintento) {
+                    Button(onClick = onReintentar) { Text("Reintentar") }
+                } else {
+                    Button(onClick = onCerrar) { Text("Entendido") }
+                }
                 else -> TextButton(onClick = onCerrar) { Text("Cerrar") }
             }
         },
         dismissButton = {
             when (state) {
-                is ImportacionUiState.Revision, is ImportacionUiState.Error -> TextButton(onClick = onGaleria) { Text("Elegir otra foto") }
+                is ImportacionUiState.Revision -> TextButton(onClick = onGaleria) { Text("Elegir otra foto") }
+                is ImportacionUiState.Error -> if (state.permiteReintento) {
+                    TextButton(onClick = onGaleria) { Text("Elegir otra foto") }
+                }
                 else -> Unit
             }
         }

@@ -7,6 +7,7 @@ import com.rutalista.app.data.model.PedidoExtraido
 import com.rutalista.app.data.model.OptimizacionResponse
 import com.rutalista.app.data.repository.RutaRepository
 import com.rutalista.app.data.remote.GeminiApi
+import com.rutalista.app.data.remote.GeminiApiException
 import com.rutalista.app.data.repository.IntegracionesRepository
 import com.rutalista.app.data.model.GitHubNovedades
 import java.util.Locale
@@ -39,7 +40,10 @@ class RutaViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _importacion.value = ImportacionUiState.Error(e.message ?: "No se pudo analizar la imagen.")
+            _importacion.value = ImportacionUiState.Error(
+                mensaje = e.message ?: "No se pudo analizar la imagen.",
+                permiteReintento = (e as? GeminiApiException)?.statusCode != 429
+            )
         }
     }
 
@@ -51,7 +55,10 @@ class RutaViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _importacion.value = ImportacionUiState.Error(e.message ?: "No se pudo analizar la imagen.")
+            _importacion.value = ImportacionUiState.Error(
+                mensaje = e.message ?: "No se pudo analizar la imagen.",
+                permiteReintento = (e as? GeminiApiException)?.statusCode != 429
+            )
         }
     }
 
@@ -466,7 +473,7 @@ sealed interface ImportacionUiState {
     data object Analizando : ImportacionUiState
     data object Geocodificando : ImportacionUiState
     data class Revision(val pedidos: List<PedidoExtraido>, val error: String? = null) : ImportacionUiState
-    data class Error(val mensaje: String) : ImportacionUiState
+    data class Error(val mensaje: String, val permiteReintento: Boolean = true) : ImportacionUiState
     data class Confirmada(val cantidad: Int) : ImportacionUiState
 }
 
