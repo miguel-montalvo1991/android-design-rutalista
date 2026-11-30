@@ -1,5 +1,6 @@
 package com.rutalista.app.ui.screens
 
+import android.app.Activity
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.rutalista.app.core.NavegacionHelper
 import com.rutalista.app.core.PolylineDecoder
 import com.rutalista.app.ui.components.HeaderRutaLista
@@ -44,6 +46,8 @@ import com.rutalista.app.ui.components.MapaRutaDialog
 import com.rutalista.app.ui.components.MapaSeleccionDialog
 import com.rutalista.app.ui.theme.*
 import com.rutalista.app.ui.viewmodel.*
+import com.yalantis.ucrop.UCrop
+import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -64,7 +68,7 @@ fun RutaScreen(
     var mostrarMapaDialog by remember { mutableStateOf(false) }
     var mostrarImportacion by remember { mutableStateOf(false) }
     var ultimaImagenUri by remember { mutableStateOf<Uri?>(null) }
-    var ultimaImagenCamara by remember { mutableStateOf<Bitmap?>(null) }
+    var uriCapturaPendiente by remember { mutableStateOf<Uri?>(null) }
 
     val origen by viewModel.origen.collectAsState()
     val busqueda by viewModel.busqueda.collectAsState()
@@ -73,19 +77,42 @@ fun RutaScreen(
     val ubicacionGpsState by viewModel.ubicacionGps.collectAsState()
     val importacion by viewModel.importacion.collectAsState()
 
-    val galeriaLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            ultimaImagenUri = uri
-            ultimaImagenCamara = null
-            viewModel.analizarImagen(context, uri)
+    val recorteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            UCrop.getOutput(result.data!!)?.let { croppedUri ->
+                ultimaImagenUri = croppedUri
+                viewModel.analizarImagen(context, croppedUri)
+            }
+        } else if (result.resultCode == UCrop.RESULT_ERROR) {
+            val mensaje = result.data?.let { UCrop.getError(it) }?.localizedMessage
+                ?: "No se pudo recortar la imagen."
+            Toast.makeText(context, mensaje, Toast.LENGTH_LONG).show()
         }
     }
-    val camaraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        if (bitmap != null) {
-            ultimaImagenUri = null
-            ultimaImagenCamara = bitmap
-            viewModel.analizarImagen(bitmap)
+
+    fun recortarImagen(uri: Uri) {
+        runCatching {
+            val opciones = UCrop.Options().apply {
+                setToolbarTitle("Ajustar foto para leer")
+                setCompressionFormat(Bitmap.CompressFormat.JPEG)
+                setCompressionQuality(95)
+                setFreeStyleCropEnabled(true)
+                setShowCropGrid(true)
+            }
+            UCrop.of(uri, crearUriImagenTemporal(context, "recorte_"))
+                .withMaxResultSize(4000, 4000)
+                .withOptions(opciones)
+                .start(context, recorteLauncher)
+        }.onFailure { error ->
+            Toast.makeText(context, error.localizedMessage ?: "No se pudo abrir el recortador.", Toast.LENGTH_LONG).show()
         }
+    }
+
+    val galeriaLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) recortarImagen(uri)
+    }
+    val camaraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { capturada ->
+        if (capturada) uriCapturaPendiente?.let(::recortarImagen)
     }
 
     // Manejador de permisos de ubicación GPS
@@ -728,12 +755,20 @@ fun RutaScreen(
     if (mostrarImportacion) {
         ImportarPedidosDialog(
             state = importacion,
-            onCamara = { camaraLauncher.launch(null) },
+            onCamara = {
+                runCatching { crearUriImagenTemporal(context, "captura_") }
+                    .onSuccess { uri ->
+                        uriCapturaPendiente = uri
+                        camaraLauncher.launch(uri)
+                    }
+                    .onFailure { error ->
+                        Toast.makeText(context, error.localizedMessage ?: "No se pudo abrir la cámara.", Toast.LENGTH_LONG).show()
+                    }
+            },
             onGaleria = { galeriaLauncher.launch("image/*") },
             onReintentar = {
                 when {
                     ultimaImagenUri != null -> viewModel.analizarImagen(context, ultimaImagenUri!!)
-                    ultimaImagenCamara != null -> viewModel.analizarImagen(ultimaImagenCamara!!)
                     else -> galeriaLauncher.launch("image/*")
                 }
             },
@@ -744,7 +779,7 @@ fun RutaScreen(
                 mostrarImportacion = false
                 viewModel.cerrarImportacion()
                 ultimaImagenUri = null
-                ultimaImagenCamara = null
+                uriCapturaPendiente = null
             }
         )
     }
@@ -767,7 +802,7 @@ private fun ImportarPedidosDialog(
         text = {
             when (state) {
                 ImportacionUiState.Inicial -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Toma una foto de la nota o selecciónala de la galería. El texto se procesa en este teléfono, sin enviarlo a Gemini.")
+                    Text("Toma una foto o elige una de la galería. Antes de leerla podrás recortar la hoja o el pedido. El OCR se procesa en este teléfono.")
                     Text("Para separar mejor los pedidos, escribe etiquetas como Nombre:, Dirección:, Teléfono: y Notas:", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = onCamara, modifier = Modifier.fillMaxWidth()) { Text("Tomar foto") }
                     OutlinedButton(onClick = onGaleria, modifier = Modifier.fillMaxWidth()) { Text("Elegir de galería") }
@@ -841,4 +876,13 @@ private fun formatearDistancia(metros: Double): String =
 private fun formatearDuracion(segundos: Double): String {
     val minutos = (segundos / 60.0).roundToInt()
     return if (minutos < 60) "$minutos min" else "${minutos / 60} h ${minutos % 60} min"
+}
+
+private fun crearUriImagenTemporal(context: Context, prefijo: String): Uri {
+    val archivo = File.createTempFile(prefijo, ".jpg", context.cacheDir)
+    return FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        archivo
+    )
 }
