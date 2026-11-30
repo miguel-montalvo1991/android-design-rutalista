@@ -72,7 +72,12 @@ class RutaViewModel(
     fun actualizarPedidoImportado(index: Int, pedido: PedidoExtraido) {
         val state = _importacion.value as? ImportacionUiState.Revision ?: return
         if (index !in state.pedidos.indices) return
-        _importacion.value = state.copy(pedidos = state.pedidos.toMutableList().also { it[index] = pedido })
+        // El error de geocodificación puede pertenecer a la dirección anterior.
+        // Al editar datos se limpia para no mostrar un mensaje desfasado.
+        _importacion.value = state.copy(
+            pedidos = state.pedidos.toMutableList().also { it[index] = pedido },
+            error = null
+        )
     }
 
     fun quitarPedidoImportado(index: Int) {
@@ -96,7 +101,13 @@ class RutaViewModel(
             val resultado = withContext(Dispatchers.IO) { repository.buscarDireccion(pedido.direccion) }
             val direccion = resultado.getOrNull()?.firstOrNull()
             if (direccion == null) {
-                _importacion.value = state.copy(error = "No se pudo ubicar: ${pedido.direccion}. Revisa la dirección y vuelve a confirmar.")
+                val detalle = resultado.exceptionOrNull()?.message
+                val mensaje = if (detalle != null) {
+                    "No se pudo buscar la dirección actual (${pedido.direccion}): $detalle"
+                } else {
+                    "No se encontró la dirección actual (${pedido.direccion}). Agrega barrio, ciudad y departamento, y vuelve a confirmar."
+                }
+                _importacion.value = state.copy(error = mensaje)
                 return@launch
             }
             destinos += direccion.copy(nombre = pedido.nombre, telefono = pedido.telefono, notas = pedido.notas)

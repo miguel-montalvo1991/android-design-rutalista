@@ -109,7 +109,7 @@ internal object PedidoOcrParser {
         fun asignar(etiqueta: String, valor: String) {
             when (etiqueta) {
                 "nombre", "cliente", "destinatario", "recibe" -> nombre = valor
-                "direccion", "domicilio", "dir" -> direccion = valor
+                "direccion", "direccion de entrega", "domicilio", "dir" -> direccion = valor
                 "telefono", "tel", "celular", "movil" -> telefono = valor
                 "nota", "notas", "observaciones", "referencia" -> notas = valor
             }
