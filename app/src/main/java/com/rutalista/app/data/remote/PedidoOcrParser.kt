@@ -7,7 +7,7 @@ internal object PedidoOcrParser {
         "(?:^|\\s)(nombre|cliente|destinatario|recibe|direcci[oó]n(?: de entrega)?|domicilio|dir|tel[eé]fono|tel|celular|m[oó]vil|notas?|observaciones|referencia)(?:\\s*[:=\\-]\\s*|\\s+(?=\\S)|$)",
         RegexOption.IGNORE_CASE
     )
-    private val inicioPedidoRegex = Regex("^\\s*(?:pedido|entrega)\\s*(?:n(?:ro)?[º.]?\\s*)?#?\\d+\\s*[:.-]?\\s*", RegexOption.IGNORE_CASE)
+    private val inicioPedidoRegex = Regex("^\\s*(?:pedido|entrega|ejemplo)\\s*(?:n(?:ro)?[º.]?\\s*)?#?\\d+\\s*[:.-]?\\s*", RegexOption.IGNORE_CASE)
     private val telefonoRegex = Regex("(?<!\\d)(?:\\+?57[\\s.-]?)?(?:\\d[\\s.-]?){10}(?!\\d)")
     private val indicadorDireccionRegex = Regex("\\b(calle|cll|carrera|cra|carrera|avenida|av\\.?|diagonal|diag\\.?|transversal|tv\\.?|manzana|mz\\.?)\\b|#", RegexOption.IGNORE_CASE)
 

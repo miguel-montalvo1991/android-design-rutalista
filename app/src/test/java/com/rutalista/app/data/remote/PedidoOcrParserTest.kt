@@ -68,4 +68,40 @@ class PedidoOcrParserTest {
         assertEquals("Entregar en recepción", pedido.notas)
         assertTrue(resultado.advertencia.orEmpty().contains("Revisa nombre y dirección"))
     }
+
+    @Test
+    fun separaLosEjemplosDelFormatoCompartidoConCelular() {
+        val resultado = PedidoOcrParser.parsear(
+            """
+            Ejemplo 1
+            • Nombre: Carlos Andrés Gómez
+            • Dirección: Calle 30A #76-45, Belén, Medellín
+            • Celular: 310 456 7821
+            Ejemplo 2
+            • Nombre: María Fernanda Ríos
+            • Dirección: Carrera 43A #14-20, El Poblado, Medellín
+            • Celular: 315 902 3346
+            Ejemplo 3
+            • Nombre: Juan Esteban Restrepo
+            • Dirección: Circular 4 #70-15, Laureles, Medellín
+            • Celular: 300 128 9654
+            Ejemplo 4
+            • Nombre: Laura Valentina Zapata
+            • Dirección: Calle 50 #45-30, Centro, Medellín
+            • Celular: 320 774 1189
+            """.trimIndent()
+        )
+
+        assertEquals(4, resultado.pedidos.size)
+        assertEquals("Carlos Andrés Gómez", resultado.pedidos[0].nombre)
+        assertEquals("Calle 30A #76-45, Belén, Medellín", resultado.pedidos[0].direccion)
+        assertEquals("310 456 7821", resultado.pedidos[0].telefono)
+        assertEquals("María Fernanda Ríos", resultado.pedidos[1].nombre)
+        assertEquals("315 902 3346", resultado.pedidos[1].telefono)
+        assertEquals("Juan Esteban Restrepo", resultado.pedidos[2].nombre)
+        assertEquals("300 128 9654", resultado.pedidos[2].telefono)
+        assertEquals("Laura Valentina Zapata", resultado.pedidos[3].nombre)
+        assertEquals("320 774 1189", resultado.pedidos[3].telefono)
+        assertTrue(resultado.advertencia.isNullOrBlank())
+    }
 }
