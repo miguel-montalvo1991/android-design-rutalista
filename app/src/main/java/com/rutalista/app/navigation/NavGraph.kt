@@ -75,9 +75,8 @@ fun RutaListaNavGraph(
     val pedidos by rutaViewModel.pedidos.collectAsState()
     val origen by rutaViewModel.origen.collectAsState()
     val ruta by rutaViewModel.ruta.collectAsState()
-    val recomendacionGemini by rutaViewModel.recomendacionGemini.collectAsState()
-    val geminiCargando by rutaViewModel.geminiCargando.collectAsState()
-    val geminiError by rutaViewModel.geminiError.collectAsState()
+    val recomendacionJornada by rutaViewModel.recomendacionJornada.collectAsState()
+    val recomendacionError by rutaViewModel.recomendacionError.collectAsState()
     val novedadesGitHub by rutaViewModel.novedadesGitHub.collectAsState()
     val githubCargando by rutaViewModel.githubCargando.collectAsState()
     val githubError by rutaViewModel.githubError.collectAsState()
@@ -186,11 +185,10 @@ fun RutaListaNavGraph(
                                     }
                                 },
                                 onAtras = onBack,
-                                recomendacionGemini = recomendacionGemini,
-                                geminiCargando = geminiCargando,
-                                geminiError = geminiError,
+                                recomendacion = recomendacionJornada,
+                                recomendacionError = recomendacionError,
                                 onGenerarRecomendacion = {
-                                    rutaViewModel.generarRecomendacionGemini(
+                                    rutaViewModel.generarRecomendacionLocal(
                                         origen = origen,
                                         destinos = pedidos,
                                         distanciaMetros = resumenRuta?.distance,

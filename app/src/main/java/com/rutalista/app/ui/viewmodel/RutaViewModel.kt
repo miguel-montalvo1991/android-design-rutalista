@@ -118,12 +118,10 @@ class RutaViewModel(
 
     fun cerrarImportacion() { _importacion.value = ImportacionUiState.Inicial }
 
-    private val _recomendacionGemini = MutableStateFlow<String?>(null)
-    val recomendacionGemini: StateFlow<String?> = _recomendacionGemini.asStateFlow()
-    private val _geminiCargando = MutableStateFlow(false)
-    val geminiCargando: StateFlow<Boolean> = _geminiCargando.asStateFlow()
-    private val _geminiError = MutableStateFlow<String?>(null)
-    val geminiError: StateFlow<String?> = _geminiError.asStateFlow()
+    private val _recomendacionJornada = MutableStateFlow<String?>(null)
+    val recomendacionJornada: StateFlow<String?> = _recomendacionJornada.asStateFlow()
+    private val _recomendacionError = MutableStateFlow<String?>(null)
+    val recomendacionError: StateFlow<String?> = _recomendacionError.asStateFlow()
     private val _novedadesGitHub = MutableStateFlow<GitHubNovedades?>(null)
     val novedadesGitHub: StateFlow<GitHubNovedades?> = _novedadesGitHub.asStateFlow()
     private val _githubError = MutableStateFlow<String?>(null)
@@ -143,37 +141,23 @@ class RutaViewModel(
         }
     }
 
-    fun generarRecomendacionGemini(
+    fun generarRecomendacionLocal(
         origen: Direccion?,
         destinos: List<Direccion>,
         distanciaMetros: Double?,
         duracionSegundos: Double?
     ) {
-        if (_geminiCargando.value) return
         if (origen == null || destinos.isEmpty()) {
-            _geminiError.value = "Selecciona un origen y al menos un destino para generar el resumen."
+            _recomendacionError.value = "Selecciona un origen y al menos un destino para generar el resumen."
             return
         }
-        val datosRuta = buildString {
-            appendLine("Origen: ${origen.texto}.")
-            appendLine("Destinos en orden: ${destinos.mapIndexed { i, d -> "${i + 1}. ${d.texto}" }.joinToString("; ")}.")
-            distanciaMetros?.let { appendLine("Distancia calculada por OpenRouteService: ${"%.1f".format(Locale.US, it / 1000)} km.") }
-            duracionSegundos?.let { appendLine("Duración estimada por OpenRouteService: ${"%.0f".format(Locale.US, it / 60)} minutos.") }
-        }
-        val prompt = "Eres el asistente de RutaLista para domiciliarios del Valle de Aburrá, Colombia. " +
-            "Con los datos siguientes, redacta en español un resumen breve de la jornada y 2 recomendaciones prácticas. " +
-            "No inventes tráfico, tiempos, distancias ni condiciones que no aparezcan en los datos. " +
-            "Aclara que el orden y las métricas se calculan con OpenRouteService.\n$datosRuta"
-
-        viewModelScope.launch {
-            _geminiCargando.value = true
-            _geminiError.value = null
-            _recomendacionGemini.value = null
-            integracionesRepository.recomendarJornada(prompt).fold(
-                onSuccess = { _recomendacionGemini.value = it },
-                onFailure = { _geminiError.value = it.message ?: "No se pudo generar la recomendación." }
-            )
-            _geminiCargando.value = false
+        _recomendacionError.value = null
+        _recomendacionJornada.value = buildString {
+            appendLine("Jornada con ${destinos.size} ${if (destinos.size == 1) "destino" else "destinos"} desde ${origen.texto}.")
+            distanciaMetros?.let { appendLine("Distancia estimada por ORS: ${"%.1f".format(Locale.US, it / 1000)} km.") }
+            duracionSegundos?.let { appendLine("Duración estimada por ORS: ${"%.0f".format(Locale.US, it / 60)} minutos.") }
+            appendLine("Orden de paradas: ${destinos.mapIndexed { i, d -> "${i + 1}. ${d.texto}" }.joinToString("; ")}.")
+            append("Recomendación: sigue este orden y confirma la dirección e instrucciones de entrega en cada parada.")
         }
     }
 
@@ -204,8 +188,8 @@ class RutaViewModel(
     private fun reiniciarResultados() {
         _ruta.value = RutaUiState.Inicial
         _optimizacion.value = OptimizacionUiState.Inicial
-        _recomendacionGemini.value = null
-        _geminiError.value = null
+        _recomendacionJornada.value = null
+        _recomendacionError.value = null
     }
 
     // ESTABLECER Y GESTIONAR ORIGEN

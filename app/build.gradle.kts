@@ -32,11 +32,6 @@ android {
             "ORS_API_KEY",
             "\"${localProps.getProperty("ORS_API_KEY","").trim()}\""
         )
-        buildConfigField(
-            "String",
-            "GEMINI_API_KEY",
-            "\"${localProps.getProperty("GEMINI_API_KEY", "").trim()}\""
-        )
     }
 
     buildTypes {
@@ -92,8 +87,10 @@ dependencies {
     implementation(libs.osmdroid.android)
     implementation(libs.play.services.location)
 
-    // OCR local incluido en la app (funciona sin cuota ni conexión a Gemini)
+    // OCR local incluido en la app; no requiere servicios externos.
     implementation(libs.mlkit.text.recognition)
+    // Recorte interactivo previo al OCR.
+    implementation(libs.ucrop)
 
     // Tests
     testImplementation(libs.junit)
