@@ -30,7 +30,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -71,9 +70,8 @@ fun SummaryScreen(
     onFinalizar: () -> Unit,
     modifier: Modifier = Modifier,
     onAtras: (() -> Unit)? = null,
-    recomendacionGemini: String? = null,
-    geminiCargando: Boolean = false,
-    geminiError: String? = null,
+    recomendacion: String? = null,
+    recomendacionError: String? = null,
     onGenerarRecomendacion: () -> Unit = {},
     githubRelease: GitHubRelease? = null,
     githubCommit: GitHubCommit? = null,
@@ -143,9 +141,8 @@ fun SummaryScreen(
 
             item {
                 IntegracionesJornadaCard(
-                    recomendacion = recomendacionGemini,
-                    geminiCargando = geminiCargando,
-                    geminiError = geminiError,
+                    recomendacion = recomendacion,
+                    recomendacionError = recomendacionError,
                     onGenerarRecomendacion = onGenerarRecomendacion,
                     release = githubRelease,
                     commit = githubCommit,
@@ -205,8 +202,7 @@ fun SummaryScreen(
 @Composable
 private fun IntegracionesJornadaCard(
     recomendacion: String?,
-    geminiCargando: Boolean,
-    geminiError: String?,
+    recomendacionError: String?,
     onGenerarRecomendacion: () -> Unit,
     release: GitHubRelease?,
     commit: GitHubCommit?,
@@ -225,20 +221,22 @@ private fun IntegracionesJornadaCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text("Recomendación inteligente", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = PrimaryNavy))
-                Text("Gemini prepara un resumen y consejos usando los datos calculados de tu recorrido.", style = MaterialTheme.typography.bodySmall.copy(color = TextMuted))
+                Text("Resumen y recomendación calculados localmente con los datos disponibles de la ruta. No requiere servicios externos.", style = MaterialTheme.typography.bodySmall.copy(color = TextMuted))
                 Button(
                     onClick = onGenerarRecomendacion,
-                    enabled = !geminiCargando,
+                    enabled = recomendacion == null,
                     colors = ButtonDefaults.buttonColors(containerColor = AccentYellow, contentColor = PrimaryNavy)
                 ) {
-                    if (geminiCargando) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = PrimaryNavy)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(if (geminiCargando) "Generando…" else "Generar con Gemini", fontWeight = FontWeight.Bold)
+                    Text(
+                        when {
+                            recomendacion != null -> "Recomendación lista"
+                            else -> "Generar resumen local"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
                 }
-                if (geminiError != null) {
-                    Text(geminiError, color = Color(0xFFB3261E), style = MaterialTheme.typography.bodySmall)
+                if (recomendacionError != null) {
+                    Text(recomendacionError, color = Color(0xFFB3261E), style = MaterialTheme.typography.bodySmall)
                 }
                 if (recomendacion != null) {
                     Text(recomendacion, style = MaterialTheme.typography.bodyMedium.copy(color = PrimaryNavy))

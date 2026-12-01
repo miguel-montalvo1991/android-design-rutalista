@@ -147,7 +147,10 @@ fun RutaScreen(
     val camaraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { guardada ->
         val uri = uriFotoCamara
         if (guardada && uri != null) {
-            recortarImagen(uri)
+            // La cámara entrega la foto directamente al OCR. El recortador
+            // queda disponible solo para imágenes seleccionadas de la galería.
+            ultimaImagenUri = uri
+            viewModel.analizarImagen(context, uri)
         } else {
             borrarUriTemporal(uri)
             uriFotoCamara = null
@@ -855,7 +858,7 @@ private fun ImportarPedidosDialog(
         text = {
             when (state) {
                 ImportacionUiState.Inicial -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Toma una foto o selecciónala de la galería. Puedes recortarla antes de leerla. El texto se procesa en este teléfono, sin enviarlo a Gemini.")
+                    Text("Toma una foto para leerla directamente o elige una imagen de la galería para recortarla antes. El texto se procesa en este teléfono.")
                     Text("Para separar mejor los pedidos, escribe etiquetas como Nombre:, Dirección:, Teléfono: y Notas:", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = onCamara, modifier = Modifier.fillMaxWidth()) { Text("Tomar foto") }
                     OutlinedButton(onClick = onGaleria, modifier = Modifier.fillMaxWidth()) { Text("Elegir de galería") }

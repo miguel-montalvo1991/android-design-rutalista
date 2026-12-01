@@ -1,13 +1,9 @@
 package com.rutalista.app.data.remote
 
-import com.rutalista.app.data.model.GeminiRequest
-import com.rutalista.app.data.model.GeminiResponse
 import com.rutalista.app.data.model.GitHubRelease
 import com.rutalista.app.data.model.GitHubCommit
-import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
-import retrofit2.http.POST
 import retrofit2.http.Path
 
 interface GitHubApi {
@@ -26,12 +22,4 @@ interface GitHubApi {
         @Header("Accept") accept: String = "application/vnd.github+json",
         @Header("X-GitHub-Api-Version") version: String = "2022-11-28"
     ): List<GitHubCommit>
-}
-
-interface GeminiTextApi {
-    @POST("v1beta/models/gemini-3.5-flash-lite:generateContent")
-    suspend fun generarContenido(
-        @Header("x-goog-api-key") apiKey: String,
-        @Body request: GeminiRequest
-    ): GeminiResponse
 }
