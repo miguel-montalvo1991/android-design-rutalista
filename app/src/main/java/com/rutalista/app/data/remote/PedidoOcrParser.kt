@@ -4,16 +4,21 @@ import com.rutalista.app.data.model.PedidoExtraido
 
 internal object PedidoOcrParser {
     private val campoRegex = Regex(
-        "(?:^|\\s)(nombre|cliente|destinatario|recibe|direcci[oó]n(?: de entrega)?|domicilio|dir|tel[eé]fono|tel|celular|m[oó]vil|notas?|observaciones|referencia)(?:\\s*[:=\\-]\\s*|\\s+(?=\\S)|$)",
+        "(?:^|\\s)(nombre|ombre|cliente|destinatario|recibe|direcci[oó]n(?: de entrega)?|domicilio|dir|tel[eé]fono|tel|celular|m[oó]vil|notas?|observaciones|referencia)(?:\\s*[:=\\-]\\s*|\\s+(?=\\S)|$)",
         RegexOption.IGNORE_CASE
     )
     private val inicioPedidoRegex = Regex("^\\s*(?:pedido|entrega|ejemplo)\\s*(?:n(?:ro)?[º.]?\\s*)?#?\\d+\\s*[:.-]?\\s*", RegexOption.IGNORE_CASE)
     private val telefonoRegex = Regex("(?<!\\d)(?:\\+?57[\\s.-]?)?(?:\\d[\\s.-]?){10}(?!\\d)")
     private val indicadorDireccionRegex = Regex("\\b(calle|cll|carrera|cra|carrera|avenida|av\\.?|diagonal|diag\\.?|transversal|tv\\.?|manzana|mz\\.?)\\b|#", RegexOption.IGNORE_CASE)
+    private val notaEntregaRegex = Regex("(?i)^(entregar|entrega|dejar|llamar|avisar|recibir|recepción|portería|entrada)\\b.*")
+    private val textoInterfazRegex = Regex(
+        "(?i)(?:\\bplan free\\b|\\bmejorar plan\\b|\\bescribe un mensaje\\b|\\bclaude es una ia\\b|\\bverifica siempre las respuestas\\b|\\baquí los tienes\\b|\\bbuscar\\b).*"
+    )
 
     fun parsear(textoOcr: String): ResultadoOcr {
         val lineas = textoOcr.lineSequence()
             .map { it.replace(Regex("\\s+"), " ").trim().trim('|', '•', '·') }
+            .map { it.replace(textoInterfazRegex, "").trim(' ', '|', '•', '·', '-', ':') }
             .filter(String::isNotBlank)
             .toList()
         if (lineas.isEmpty()) {
@@ -21,6 +26,8 @@ internal object PedidoOcrParser {
         }
 
         val pedidos = mutableListOf<PedidoExtraido>()
+        // En formatos con etiquetas, el texto suelto suele ser interfaz fotografiada.
+        val modoEtiquetado = lineas.any { campoRegex.containsMatchIn(it) }
         var actual = PedidoMutable()
         var encontroCamposEtiquetados = false
         val textoSinAsignar = mutableListOf<String>()
@@ -67,20 +74,25 @@ internal object PedidoOcrParser {
                 campoPendiente = null
                 continue
             }
-            asignarLineaLibre(linea, actual, textoSinAsignar)
+            if (!modoEtiquetado) asignarLineaLibre(linea, actual, textoSinAsignar)
         }
         guardarActual()
 
-        if (textoSinAsignar.isNotEmpty() && pedidos.isNotEmpty()) {
-            val primero = pedidos.first()
-            pedidos[0] = primero.copy(notas = listOf(primero.notas, textoSinAsignar.joinToString(" "))
-                .filter(String::isNotBlank).joinToString(" | "))
+        // Notas solo se asigna al encontrar su etiqueta explícita.
+        val incompletos = pedidos.mapIndexedNotNull { index, pedido ->
+            val faltan = buildList {
+                if (pedido.nombre.isBlank()) add("nombre")
+                if (pedido.direccion.isBlank()) add("dirección")
+                if (pedido.telefono.isBlank()) add("teléfono")
+            }
+            if (faltan.isEmpty()) null else "${index + 1} (${faltan.joinToString()})"
         }
 
         return ResultadoOcr(
             pedidos = pedidos,
             advertencia = when {
                 pedidos.isEmpty() -> "No se pudieron separar pedidos. Usa etiquetas como Nombre:, Dirección:, Teléfono: y Notas: en la nota."
+                incompletos.isNotEmpty() -> "Revisa los pedidos ${incompletos.joinToString("; ")}: faltan datos que no se alcanzaron a leer. Asegúrate de que la foto muestre cada pedido completo."
                 !encontroCamposEtiquetados -> "Los campos se organizaron por el texto reconocido. Revisa nombre y dirección antes de confirmar."
                 else -> null
             }
@@ -96,8 +108,8 @@ internal object PedidoOcrParser {
         if (resto.isBlank()) return
         when {
             actual.direccion.isBlank() && indicadorDireccionRegex.containsMatchIn(resto) -> actual.direccion = resto
-            actual.nombre.isBlank() && !resto.contains(":") -> actual.nombre = resto
-            actual.tieneDatos() -> actual.notas = listOf(actual.notas, resto).filter(String::isNotBlank).joinToString(" ")
+            actual.nombre.isBlank() && !resto.contains(":") && resto.split(' ').size <= 4 -> actual.nombre = resto
+            actual.tieneDatos() && notaEntregaRegex.matches(resto) -> actual.notas = resto
             else -> sinAsignar += resto
         }
     }
@@ -115,7 +127,7 @@ internal object PedidoOcrParser {
 
         fun asignar(etiqueta: String, valor: String) {
             when (etiqueta) {
-                "nombre", "cliente", "destinatario", "recibe" -> nombre = valor
+                "nombre", "ombre", "cliente", "destinatario", "recibe" -> nombre = valor
                 "direccion", "direccion de entrega", "domicilio", "dir" -> direccion = valor
                 "telefono", "tel", "celular", "movil" -> telefono = valor
                 "nota", "notas", "observaciones", "referencia" -> notas = valor
