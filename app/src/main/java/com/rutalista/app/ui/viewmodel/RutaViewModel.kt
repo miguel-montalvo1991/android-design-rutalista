@@ -182,6 +182,63 @@ class RutaViewModel(
     private val _geocodificacionMapa = MutableStateFlow<GeocodeMapaUiState>(GeocodeMapaUiState.Inicial)
     val geocodificacionMapa: StateFlow<GeocodeMapaUiState> = _geocodificacionMapa.asStateFlow()
 
+    data class JornadaLocal(
+        val origen: Direccion?,
+        val pedidos: List<Direccion>,
+        val detalle: com.rutalista.app.data.model.RutaDetalle?,
+        val completados: Int,
+        val navegador: String
+    )
+
+    private var almacenamiento: android.content.SharedPreferences? = null
+    private val gson = com.google.gson.Gson()
+    private val _completados = MutableStateFlow(0)
+    val completados = _completados.asStateFlow()
+    private val _navegador = MutableStateFlow("")
+    val navegador = _navegador.asStateFlow()
+
+    fun restaurarJornada(context: Context) {
+        if (almacenamiento != null) return
+        almacenamiento = context.applicationContext.getSharedPreferences("jornada_local", Context.MODE_PRIVATE)
+        val json = almacenamiento?.getString("jornada", null) ?: return
+        val guardada = runCatching { gson.fromJson(json, JornadaLocal::class.java) }.getOrNull() ?: return
+        _origen.value = guardada.origen
+        _pedidos.value = guardada.pedidos
+        _completados.value = guardada.completados.coerceIn(0, guardada.pedidos.size)
+        _navegador.value = guardada.navegador
+        val origen = guardada.origen
+        val detalle = guardada.detalle
+        if (origen != null && detalle != null) {
+            _ruta.value = RutaUiState.Exito(detalle, origen, guardada.pedidos,
+                PolylineDecoder.decodificar(detalle.geometry.orEmpty()))
+        }
+    }
+
+    private fun guardarJornada(): Boolean {
+        val prefs = almacenamiento ?: return false
+        val detalle = (_ruta.value as? RutaUiState.Exito)?.ruta
+        return prefs.edit().putString("jornada", gson.toJson(JornadaLocal(
+            _origen.value, _pedidos.value, detalle, _completados.value, _navegador.value
+        ))).commit()
+    }
+
+    fun seleccionarNavegador(valor: String): Boolean {
+        val anterior = _navegador.value
+        _navegador.value = valor
+        if (guardarJornada()) return true
+        _navegador.value = anterior
+        return false
+    }
+
+    fun finalizarPedido(): Boolean {
+        val anterior = _completados.value
+        if (anterior >= _pedidos.value.size) return false
+        _completados.value = anterior + 1
+        if (guardarJornada()) return true
+        _completados.value = anterior
+        return false
+    }
+
     // COMMIT 4a: borra la ruta y la optimización anteriores.
     // Se llama cada vez que cambian el origen o los destinos, porque
     // el resultado viejo ya no corresponde a los datos actuales.
@@ -190,6 +247,9 @@ class RutaViewModel(
         _optimizacion.value = OptimizacionUiState.Inicial
         _recomendacionJornada.value = null
         _recomendacionError.value = null
+        _completados.value = 0
+        _navegador.value = ""
+        guardarJornada()
     }
 
     // ESTABLECER Y GESTIONAR ORIGEN
@@ -274,6 +334,7 @@ class RutaViewModel(
             lista[index] = lista[index - 1]
             lista[index - 1] = temp
             _pedidos.value = lista
+            reiniciarResultados()
             _origen.value?.let { calcularRuta(it) }
         }
     }
@@ -286,6 +347,7 @@ class RutaViewModel(
             lista[index] = lista[index + 1]
             lista[index + 1] = temp
             _pedidos.value = lista
+            reiniciarResultados()
             _origen.value?.let { calcularRuta(it) }
         }
     }
@@ -365,6 +427,7 @@ class RutaViewModel(
                         destinos = destinos,
                         puntosRuta = PolylineDecoder.decodificar(rutaDetalle.geometry.orEmpty())
                     )
+                    guardarJornada()
                 },
                 onFailure = {
                     _ruta.value = RutaUiState.Error(it.message ?: "Error al calcular la ruta.")
@@ -421,6 +484,7 @@ class RutaViewModel(
 
                 // Actualizar la lista con el orden óptimo sin devoluciones
                 _pedidos.value = destinosOptimizados
+                reiniciarResultados()
                 _optimizacion.value = OptimizacionUiState.ExitoLocal("¡Destinos reordenados automáticamente en el mejor orden!")
 
                 // Esperar a tener el cálculo de carretera antes de dejar avanzar al resumen.
@@ -432,6 +496,7 @@ class RutaViewModel(
             } catch (_: Exception) {
                 val ordenLocal = optimizarLocalmente(origen, destinos)
                 _pedidos.value = ordenLocal
+                reiniciarResultados()
                 _optimizacion.value = OptimizacionUiState.ExitoLocal("¡Destinos reordenados automáticamente para no devolverte!")
                 calcularRutaYActualizar(origen, ordenLocal)
                 onRutaPreparada?.invoke(_ruta.value is RutaUiState.Exito)
