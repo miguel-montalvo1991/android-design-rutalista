@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -649,7 +650,12 @@ fun RutaScreen(
                         }
 
                     is RutaUiState.Exito -> {
-                        val resultado = (ruta as RutaUiState.Exito).ruta
+                        val rutaExitosa = ruta as RutaUiState.Exito
+                        val resultado = rutaExitosa.ruta
+                        val destinosSecuencia = rutaExitosa.destinos
+                        val claveSecuencia = destinosSecuencia.joinToString("|") { "${it.lat},${it.lon},${it.texto}" }
+                        var pedidoActual by rememberSaveable(claveSecuencia) { mutableStateOf(0) }
+                        var navegadorElegido by rememberSaveable(claveSecuencia) { mutableStateOf("") }
 
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Card(
@@ -673,6 +679,7 @@ fun RutaScreen(
 
                             Button(
                                 onClick = { mostrarSelectorNavegacion = true },
+                                enabled = pedidoActual < destinosSecuencia.size,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(50.dp),
@@ -681,7 +688,31 @@ fun RutaScreen(
                             ) {
                                 Icon(imageVector = Icons.Default.Navigation, contentDescription = null)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Iniciar Recorrido / Navegación", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text(if (navegadorElegido.isEmpty()) "Iniciar Recorrido / Navegación" else "Abrir destino actual", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            }
+
+                            if (navegadorElegido.isNotEmpty()) {
+                                Text("Entregas completadas: $pedidoActual de ${destinosSecuencia.size}")
+                                val actual = destinosSecuencia.getOrNull(pedidoActual)
+                                if (actual != null) {
+                                    Text("Pedido actual: ${actual.texto}")
+                                    Button(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onClick = {
+                                            if (pedidoActual < destinosSecuencia.size) {
+                                                pedidoActual++
+                                                destinosSecuencia.getOrNull(pedidoActual)?.let { siguiente ->
+                                                    when (navegadorElegido) {
+                                                        "maps" -> NavegacionHelper.abrirGoogleMaps(context, siguiente.lat, siguiente.lon, siguiente.texto)
+                                                        "waze" -> NavegacionHelper.abrirWaze(context, siguiente.lat, siguiente.lon)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    ) { Text("Finalizar pedido") }
+                                } else {
+                                    Text("Todas las entregas completadas")
+                                }
                             }
 
                             if (mostrarSelectorNavegacion) {
@@ -690,12 +721,13 @@ fun RutaScreen(
                                     title = { Text("Elegir Navegador") },
                                     text = {
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text("¿Cómo deseas iniciar tu recorrido hacia el primer destino?")
+                                            Text("¿Cómo deseas navegar hacia el destino actual?")
                                             Button(
                                                 onClick = {
                                                     mostrarSelectorNavegacion = false
-                                                    val destino = pedidos.firstOrNull()
+                                                    val destino = destinosSecuencia.getOrNull(pedidoActual)
                                                     if (destino != null) {
+                                                        navegadorElegido = "maps"
                                                         NavegacionHelper.abrirGoogleMaps(context, destino.lat, destino.lon, destino.texto)
                                                     } else {
                                                         Toast.makeText(context, "No hay destinos agregados.", Toast.LENGTH_SHORT).show()
@@ -709,8 +741,9 @@ fun RutaScreen(
                                             Button(
                                                 onClick = {
                                                     mostrarSelectorNavegacion = false
-                                                    val destino = pedidos.firstOrNull()
+                                                    val destino = destinosSecuencia.getOrNull(pedidoActual)
                                                     if (destino != null) {
+                                                        navegadorElegido = "waze"
                                                         NavegacionHelper.abrirWaze(context, destino.lat, destino.lon)
                                                     } else {
                                                         Toast.makeText(context, "No hay destinos agregados.", Toast.LENGTH_SHORT).show()
