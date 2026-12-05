@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -653,9 +652,8 @@ fun RutaScreen(
                         val rutaExitosa = ruta as RutaUiState.Exito
                         val resultado = rutaExitosa.ruta
                         val destinosSecuencia = rutaExitosa.destinos
-                        val claveSecuencia = destinosSecuencia.joinToString("|") { "${it.lat},${it.lon},${it.texto}" }
-                        var pedidoActual by rememberSaveable(claveSecuencia) { mutableStateOf(0) }
-                        var navegadorElegido by rememberSaveable(claveSecuencia) { mutableStateOf("") }
+                        val pedidoActual by viewModel.completados.collectAsState()
+                        val navegadorElegido by viewModel.navegador.collectAsState()
 
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Card(
@@ -688,7 +686,7 @@ fun RutaScreen(
                             ) {
                                 Icon(imageVector = Icons.Default.Navigation, contentDescription = null)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(if (navegadorElegido.isEmpty()) "Iniciar Recorrido / Navegación" else "Abrir destino actual", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text(if (navegadorElegido.isEmpty()) "Iniciar Recorrido / Navegación" else "Continuar recorrido", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                             }
 
                             if (navegadorElegido.isNotEmpty()) {
@@ -699,9 +697,8 @@ fun RutaScreen(
                                     Button(
                                         modifier = Modifier.fillMaxWidth(),
                                         onClick = {
-                                            if (pedidoActual < destinosSecuencia.size) {
-                                                pedidoActual++
-                                                destinosSecuencia.getOrNull(pedidoActual)?.let { siguiente ->
+                                            if (viewModel.finalizarPedido()) {
+                                                destinosSecuencia.getOrNull(viewModel.completados.value)?.let { siguiente ->
                                                     when (navegadorElegido) {
                                                         "maps" -> NavegacionHelper.abrirGoogleMaps(context, siguiente.lat, siguiente.lon, siguiente.texto)
                                                         "waze" -> NavegacionHelper.abrirWaze(context, siguiente.lat, siguiente.lon)
@@ -727,8 +724,9 @@ fun RutaScreen(
                                                     mostrarSelectorNavegacion = false
                                                     val destino = destinosSecuencia.getOrNull(pedidoActual)
                                                     if (destino != null) {
-                                                        navegadorElegido = "maps"
-                                                        NavegacionHelper.abrirGoogleMaps(context, destino.lat, destino.lon, destino.texto)
+                                                        if (viewModel.seleccionarNavegador("maps")) {
+                                                            NavegacionHelper.abrirGoogleMaps(context, destino.lat, destino.lon, destino.texto)
+                                                        } else Toast.makeText(context, "No se pudo guardar la jornada.", Toast.LENGTH_SHORT).show()
                                                     } else {
                                                         Toast.makeText(context, "No hay destinos agregados.", Toast.LENGTH_SHORT).show()
                                                     }
@@ -743,8 +741,9 @@ fun RutaScreen(
                                                     mostrarSelectorNavegacion = false
                                                     val destino = destinosSecuencia.getOrNull(pedidoActual)
                                                     if (destino != null) {
-                                                        navegadorElegido = "waze"
-                                                        NavegacionHelper.abrirWaze(context, destino.lat, destino.lon)
+                                                        if (viewModel.seleccionarNavegador("waze")) {
+                                                            NavegacionHelper.abrirWaze(context, destino.lat, destino.lon)
+                                                        } else Toast.makeText(context, "No se pudo guardar la jornada.", Toast.LENGTH_SHORT).show()
                                                     } else {
                                                         Toast.makeText(context, "No hay destinos agregados.", Toast.LENGTH_SHORT).show()
                                                     }
